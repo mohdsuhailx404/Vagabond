@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   Activity,
-  Compass,
   Dumbbell,
   HeartPulse,
   LayoutDashboard,
@@ -24,6 +23,7 @@ import { useVagabond } from '@/context/VagabondContext';
 import { getProgrammeProgress } from '@/lib/analytics';
 import { cn } from '@/components/ui/primitives';
 import { AccountModal } from '@/components/AccountModal';
+import { VagabondEmblem, VagabondWordmark } from '@/components/VagabondLogo';
 
 const NAV_ITEMS = [
   { href: '/', label: 'Dashboard', icon: LayoutDashboard },
@@ -68,25 +68,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen bg-[var(--bg-app)] text-[var(--text-primary)] flex flex-col lg:flex-row">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] z-30">
-        <div className="flex items-center gap-3 px-5 h-16 border-b border-[var(--border-subtle)]">
-          <div className="h-9 w-9 rounded-xl bg-[var(--accent)]/15 border border-[var(--accent)]/35 flex items-center justify-center">
-            <Compass className="h-5 w-5 text-[var(--accent)]" />
-          </div>
-          <div>
-            <div className="text-base font-bold tracking-tight">Vagabond</div>
-            <div className="text-[11px] text-[var(--text-secondary)]">Recomposition OS</div>
-          </div>
+        <div className="px-4 py-3.5 border-b border-[var(--border-subtle)]">
+          <VagabondWordmark />
         </div>
 
         <div className="px-4 py-3 border-b border-[var(--border-subtle)]">
-          <div className="rounded-xl bg-[var(--bg-surface-elevated)] border border-[var(--border-subtle)] p-3">
+          <div className="rounded-xl bg-[var(--bg-surface-elevated)] bg-topo-strip border border-[var(--border-strong)] p-3">
             <div className="flex items-center justify-between text-xs">
               <span className="text-[var(--text-secondary)]">12-Week Cycle</span>
               <span className="font-semibold text-[var(--accent)] tabular-nums">
                 Week {prog.currentWeek}/12
               </span>
             </div>
-            <div className="text-[11px] text-[var(--text-muted)] mt-1 truncate">
+            <div className="text-[11px] text-[var(--accent-gold)] mt-1 truncate">
               {prog.phase.name}
             </div>
           </div>
@@ -150,18 +144,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="text-[11px] text-[var(--text-muted)]">
             Target: {profile.calorieTargetMin || '—'}–{profile.calorieTargetMax || '—'} kcal · {profile.proteinTargetMin || '—'}–{profile.proteinTargetMax || '—'}g P
           </div>
+          <div className="text-[10px] tracking-[0.2em] uppercase text-[var(--accent-gold)]/80 pt-0.5">
+            Train · Track · Transform
+          </div>
         </div>
       </aside>
 
       {/* Mobile Top Bar */}
       <header className="lg:hidden sticky top-0 z-30 h-14 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur-md px-4 flex items-center justify-between">
-        <Link href="/" className="flex items-center gap-2.5">
-          <div className="h-8 w-8 rounded-xl bg-[var(--accent)]/15 border border-[var(--accent)]/35 flex items-center justify-center">
-            <Compass className="h-4 w-4 text-[var(--accent)]" />
+        <Link href="/" className="flex items-center gap-2">
+          <div className="h-8 w-8 rounded-xl bg-[#15221a] border border-[#384833] flex items-center justify-center text-[#e5dcc5]">
+            <VagabondEmblem className="w-5 h-5" />
           </div>
-          <div>
-            <span className="text-sm font-bold tracking-tight">Vagabond</span>
-            <span className="ml-2 text-[11px] font-medium text-[var(--accent)]">
+          <div className="flex items-baseline gap-1.5">
+            <span className="font-display text-xl tracking-[0.12em] text-[var(--accent)] leading-none">
+              VAGABOND
+            </span>
+            <span className="text-[10px] font-medium text-[var(--accent-gold)]">
               W{prog.currentWeek}/12
             </span>
           </div>

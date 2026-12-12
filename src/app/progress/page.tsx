@@ -376,13 +376,13 @@ export default function ProgressPage() {
                   <div className="h-56">
                     <ResponsiveContainer width="100%" height="100%">
                       <LineChart data={weightWaistChestData}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#232834" />
-                        <XAxis dataKey="date" stroke="#6b7280" fontSize={11} />
-                        <YAxis stroke="#6b7280" fontSize={11} domain={['auto', 'auto']} />
+                        <CartesianGrid strokeDasharray="3 3" stroke="#253328" />
+                        <XAxis dataKey="date" stroke="#7c8477" fontSize={11} />
+                        <YAxis stroke="#7c8477" fontSize={11} domain={['auto', 'auto']} />
                         <Tooltip
                           contentStyle={{
-                            backgroundColor: '#111318',
-                            borderColor: '#232834',
+                            backgroundColor: '#121a14',
+                            borderColor: '#384833',
                             borderRadius: 12,
                             fontSize: 12,
                           }}
@@ -391,7 +391,7 @@ export default function ProgressPage() {
                           type="monotone"
                           dataKey="weightKg"
                           name="Weight (kg)"
-                          stroke="#a3e635"
+                          stroke="#e5dcc5"
                           strokeWidth={2.5}
                           dot={{ r: 4 }}
                         />
@@ -415,13 +415,13 @@ export default function ProgressPage() {
                   <div className="h-56">
                     <ResponsiveContainer width="100%" height="100%">
                       <LineChart data={weightWaistChestData}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#232834" />
-                        <XAxis dataKey="date" stroke="#6b7280" fontSize={11} />
-                        <YAxis stroke="#6b7280" fontSize={11} domain={['auto', 'auto']} />
+                        <CartesianGrid strokeDasharray="3 3" stroke="#253328" />
+                        <XAxis dataKey="date" stroke="#7c8477" fontSize={11} />
+                        <YAxis stroke="#7c8477" fontSize={11} domain={['auto', 'auto']} />
                         <Tooltip
                           contentStyle={{
-                            backgroundColor: '#111318',
-                            borderColor: '#232834',
+                            backgroundColor: '#121a14',
+                            borderColor: '#384833',
                             borderRadius: 12,
                             fontSize: 12,
                           }}
@@ -430,7 +430,7 @@ export default function ProgressPage() {
                           type="monotone"
                           dataKey="waistIn"
                           name="Waist (in)"
-                          stroke="#10b981"
+                          stroke="#c8ae6d"
                           strokeWidth={2.5}
                           connectNulls
                           dot={{ r: 4 }}
@@ -439,7 +439,7 @@ export default function ProgressPage() {
                           type="monotone"
                           dataKey="chestIn"
                           name="Chest (in)"
-                          stroke="#38bdf8"
+                          stroke="#6f9e6b"
                           strokeWidth={2}
                           connectNulls
                           dot={{ r: 4 }}
@@ -477,13 +477,13 @@ export default function ProgressPage() {
                   <div className="h-56">
                     <ResponsiveContainer width="100%" height="100%">
                       <LineChart data={strengthData}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#232834" />
-                        <XAxis dataKey="date" stroke="#6b7280" fontSize={11} />
-                        <YAxis stroke="#6b7280" fontSize={11} domain={['auto', 'auto']} />
+                        <CartesianGrid strokeDasharray="3 3" stroke="#253328" />
+                        <XAxis dataKey="date" stroke="#7c8477" fontSize={11} />
+                        <YAxis stroke="#7c8477" fontSize={11} domain={['auto', 'auto']} />
                         <Tooltip
                           contentStyle={{
-                            backgroundColor: '#111318',
-                            borderColor: '#232834',
+                            backgroundColor: '#121a14',
+                            borderColor: '#384833',
                             borderRadius: 12,
                             fontSize: 12,
                           }}
@@ -492,14 +492,14 @@ export default function ProgressPage() {
                           type="monotone"
                           dataKey="topWeight"
                           name="Top Weight (kg)"
-                          stroke="#a3e635"
+                          stroke="#e5dcc5"
                           strokeWidth={2.5}
                         />
                         <Line
                           type="monotone"
                           dataKey="est1Rm"
                           name="Est. 1RM (kg)"
-                          stroke="#f59e0b"
+                          stroke="#c8ae6d"
                           strokeDasharray="4 4"
                           strokeWidth={2}
                         />
@@ -514,7 +514,9 @@ export default function ProgressPage() {
             <Card>
               <CardHeader>
                 <CardTitle>Weekly Training Adherence (%)</CardTitle>
-                <CardDescription>Based on 5 compulsory sessions/week (Mon–Sat)</CardDescription>
+                <CardDescription>
+                  Based on {profile.trainingFrequencyDays || 5} compulsory sessions/week
+                </CardDescription>
               </CardHeader>
               <CardContent>
                 {weeklyAdherenceData.length === 0 ? (
@@ -523,18 +525,18 @@ export default function ProgressPage() {
                   <div className="h-56">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={weeklyAdherenceData}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#232834" />
-                        <XAxis dataKey="week" stroke="#6b7280" fontSize={11} />
-                        <YAxis stroke="#6b7280" fontSize={11} domain={[0, 100]} />
+                        <CartesianGrid strokeDasharray="3 3" stroke="#253328" />
+                        <XAxis dataKey="week" stroke="#7c8477" fontSize={11} />
+                        <YAxis stroke="#7c8477" fontSize={11} domain={[0, 100]} />
                         <Tooltip
                           contentStyle={{
-                            backgroundColor: '#111318',
-                            borderColor: '#232834',
+                            backgroundColor: '#121a14',
+                            borderColor: '#384833',
                             borderRadius: 12,
                             fontSize: 12,
                           }}
                         />
-                        <Bar dataKey="adherence" name="Adherence (%)" fill="#10b981" radius={[6, 6, 0, 0]} />
+                        <Bar dataKey="adherence" name="Adherence (%)" fill="#6f9e6b" radius={[6, 6, 0, 0]} />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
@@ -557,20 +559,20 @@ export default function ProgressPage() {
                   <div className="h-56">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={nutritionChartData}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#232834" />
-                        <XAxis dataKey="date" stroke="#6b7280" fontSize={11} />
-                        <YAxis yAxisId="left" stroke="#6b7280" fontSize={11} />
-                        <YAxis yAxisId="right" orientation="right" stroke="#6b7280" fontSize={11} />
+                        <CartesianGrid strokeDasharray="3 3" stroke="#253328" />
+                        <XAxis dataKey="date" stroke="#7c8477" fontSize={11} />
+                        <YAxis yAxisId="left" stroke="#7c8477" fontSize={11} />
+                        <YAxis yAxisId="right" orientation="right" stroke="#7c8477" fontSize={11} />
                         <Tooltip
                           contentStyle={{
-                            backgroundColor: '#111318',
-                            borderColor: '#232834',
+                            backgroundColor: '#121a14',
+                            borderColor: '#384833',
                             borderRadius: 12,
                             fontSize: 12,
                           }}
                         />
-                        <Bar yAxisId="left" dataKey="calories" name="Calories (kcal)" fill="#a3e635" radius={[6, 6, 0, 0]} />
-                        <Line yAxisId="right" type="monotone" dataKey="protein" name="Protein (g)" stroke="#10b981" strokeWidth={2.5} />
+                        <Bar yAxisId="left" dataKey="calories" name="Calories (kcal)" fill="#e5dcc5" radius={[6, 6, 0, 0]} />
+                        <Line yAxisId="right" type="monotone" dataKey="protein" name="Protein (g)" stroke="#c8ae6d" strokeWidth={2.5} />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
@@ -591,13 +593,13 @@ export default function ProgressPage() {
                   <div className="h-56">
                     <ResponsiveContainer width="100%" height="100%">
                       <LineChart data={sleepChartData}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#232834" />
-                        <XAxis dataKey="date" stroke="#6b7280" fontSize={11} />
-                        <YAxis stroke="#6b7280" fontSize={11} domain={[4, 10]} />
+                        <CartesianGrid strokeDasharray="3 3" stroke="#253328" />
+                        <XAxis dataKey="date" stroke="#7c8477" fontSize={11} />
+                        <YAxis stroke="#7c8477" fontSize={11} domain={[4, 10]} />
                         <Tooltip
                           contentStyle={{
-                            backgroundColor: '#111318',
-                            borderColor: '#232834',
+                            backgroundColor: '#121a14',
+                            borderColor: '#384833',
                             borderRadius: 12,
                             fontSize: 12,
                           }}
@@ -606,7 +608,7 @@ export default function ProgressPage() {
                           type="monotone"
                           dataKey="sleepHours"
                           name="Sleep (hrs)"
-                          stroke="#818cf8"
+                          stroke="#c8ae6d"
                           strokeWidth={2.5}
                           dot={{ r: 4 }}
                         />

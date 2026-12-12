@@ -626,7 +626,7 @@ export default function DashboardPage() {
 
               <div>
                 <div className="flex justify-between text-xs mb-1">
-                  <span className="font-medium text-emerald-400">Protein</span>
+                  <span className="font-medium text-[var(--accent-emerald)]">Protein</span>
                   <span className="tabular-nums text-[var(--text-secondary)]">
                     {Math.round(todayNutrition.protein)}g / {profile.proteinTargetMin}–{profile.proteinTargetMax}g
                   </span>
@@ -634,13 +634,13 @@ export default function DashboardPage() {
                 <ProgressBar
                   value={todayNutrition.protein}
                   max={profile.proteinTargetMin}
-                  indicatorClassName="bg-emerald-400"
+                  indicatorClassName="bg-[var(--accent-emerald)]"
                 />
               </div>
 
               <div>
                 <div className="flex justify-between text-xs mb-1">
-                  <span className="font-medium">Carbohydrates</span>
+                  <span className="font-medium text-[var(--accent-gold)]">Carbohydrates</span>
                   <span className="tabular-nums text-[var(--text-secondary)]">
                     {Math.round(todayNutrition.carbs)}g / {profile.carbsTargetMin}–{profile.carbsTargetMax}g
                   </span>
@@ -648,7 +648,7 @@ export default function DashboardPage() {
                 <ProgressBar
                   value={todayNutrition.carbs}
                   max={profile.carbsTargetMax}
-                  indicatorClassName="bg-amber-400"
+                  indicatorClassName="bg-[var(--accent-gold)]"
                 />
               </div>
 
@@ -662,13 +662,13 @@ export default function DashboardPage() {
                 <ProgressBar
                   value={todayNutrition.fat}
                   max={profile.fatTargetMax}
-                  indicatorClassName="bg-violet-400"
+                  indicatorClassName="bg-[#9b8b6b]"
                 />
               </div>
 
               <div>
                 <div className="flex justify-between text-xs mb-1">
-                  <span className="font-medium text-sky-400">Water Intake</span>
+                  <span className="font-medium text-[#7fb2a8]">Water Intake</span>
                   <span className="tabular-nums text-[var(--text-secondary)]">
                     {waterToday.toFixed(2)}L / {profile.waterTargetLiters}L
                   </span>
@@ -676,7 +676,7 @@ export default function DashboardPage() {
                 <ProgressBar
                   value={waterToday}
                   max={profile.waterTargetLiters}
-                  indicatorClassName="bg-sky-400"
+                  indicatorClassName="bg-[#7fb2a8]"
                 />
               </div>
             </div>

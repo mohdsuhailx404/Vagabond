@@ -95,9 +95,9 @@ export function Badge({
 }) {
   const styles = {
     default: 'bg-[var(--bg-muted)] text-[var(--text-secondary)] border border-transparent',
-    accent: 'bg-lime-400/15 text-lime-400 border border-lime-400/30',
-    emerald: 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30',
-    warning: 'bg-amber-500/15 text-amber-400 border border-amber-500/30',
+    accent: 'bg-[var(--accent)]/12 text-[var(--accent)] border border-[var(--accent)]/30',
+    emerald: 'bg-[var(--accent-emerald)]/15 text-[var(--accent-emerald)] border border-[var(--accent-emerald)]/35',
+    warning: 'bg-[var(--accent-gold)]/15 text-[var(--accent-gold)] border border-[var(--accent-gold)]/35',
     danger: 'bg-rose-500/15 text-rose-400 border border-rose-500/30',
     outline: 'bg-transparent text-[var(--text-secondary)] border border-[var(--border-strong)]',
   };

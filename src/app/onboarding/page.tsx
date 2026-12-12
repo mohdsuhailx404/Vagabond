@@ -50,6 +50,7 @@ import {
   Switch,
   Textarea,
 } from '@/components/ui/primitives';
+import { VagabondWordmark } from '@/components/VagabondLogo';
 
 const BLANK_ANSWERS: OnboardingAnswers = {
   schemaVersion: 1,
@@ -224,6 +225,21 @@ function OnboardingWizard({
 
   return (
     <div className="max-w-3xl mx-auto space-y-5">
+      <div className="rounded-2xl border border-[#384833] bg-[#15221a] bg-topo-strip p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 text-[#f2ede1]">
+        <div className="space-y-2">
+          <VagabondWordmark compact className="[&>div:last-child>div:first-child]:!text-[#e5dcc5]" />
+          <div className="font-display text-2xl sm:text-3xl tracking-wide text-[#f2ede1] leading-none pt-1">
+            TRAIN SMART. RECOMP BETTER.
+          </div>
+          <p className="text-xs text-[#b1b5a8]">
+            More than a fitness app — a journey. Your individualized plan is built directly from your answers.
+          </p>
+        </div>
+        <div className="text-[10px] tracking-[0.22em] uppercase text-[#c8ae6d] shrink-0">
+          Train · Track · Transform
+        </div>
+      </div>
+
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">

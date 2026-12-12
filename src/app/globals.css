@@ -2,37 +2,46 @@
 
 :root,
 .dark {
-  --bg-app: #08090c;
-  --bg-surface: #111318;
-  --bg-surface-elevated: #171a21;
-  --bg-muted: #1d212b;
-  --border-subtle: #232834;
-  --border-strong: #313847;
-  --text-primary: #f4f6f8;
-  --text-secondary: #98a2b3;
-  --text-muted: #6b7280;
-  --accent: #a3e635;
-  --accent-emerald: #10b981;
-  --accent-foreground: #090b0f;
+  /* Vagabond Brand Palette: Charcoal, Forest Green, Olive Green, Cream Beige, Gold Accent */
+  --bg-app: #0c0f0d;
+  --bg-surface: #121a14;
+  --bg-surface-elevated: #172219;
+  --bg-forest: #15221a;
+  --bg-olive: #2c3a29;
+  --bg-muted: #1e2a21;
+  --border-subtle: #253328;
+  --border-strong: #384833;
+  --text-primary: #f2ede1;
+  --text-secondary: #b1b5a8;
+  --text-muted: #7c8477;
+  --accent: #e5dcc5;
+  --accent-gold: #c8ae6d;
+  --accent-emerald: #6f9e6b;
+  --accent-foreground: #111813;
 }
 
 .light {
-  --bg-app: #f5f7f9;
-  --bg-surface: #ffffff;
-  --bg-surface-elevated: #f9fafb;
-  --bg-muted: #edf1f5;
-  --border-subtle: #e2e8f0;
-  --border-strong: #cbd5e1;
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #64748b;
-  --accent: #10b981;
-  --accent-emerald: #059669;
-  --accent-foreground: #ffffff;
+  /* Light Cream Beige & Forest Green Theme */
+  --bg-app: #f4efe2;
+  --bg-surface: #faf7ef;
+  --bg-surface-elevated: #efe8d5;
+  --bg-forest: #15221a;
+  --bg-olive: #46593f;
+  --bg-muted: #e6dec9;
+  --border-subtle: #dcd2ba;
+  --border-strong: #bfb293;
+  --text-primary: #151e17;
+  --text-secondary: #424f44;
+  --text-muted: #677469;
+  --accent: #15221a;
+  --accent-gold: #9e7f3a;
+  --accent-emerald: #2e6b46;
+  --accent-foreground: #f4efe2;
 }
 
 @theme inline {
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-montserrat), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-bebas), var(--font-montserrat), sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
 }
 
@@ -44,8 +53,30 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+.font-display {
+  font-family: var(--font-display);
+}
+
+h1 {
+  font-family: var(--font-display);
+  letter-spacing: 0.04em;
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Subtle topographic contour motif from Vagabond brand elements */
+.bg-topo-strip {
+  background-image:
+    radial-gradient(ellipse at 20% 50%, rgba(200, 174, 109, 0.08) 0%, transparent 60%),
+    repeating-radial-gradient(
+      circle at 75% 40%,
+      transparent 0,
+      transparent 10px,
+      rgba(229, 220, 197, 0.05) 11px,
+      transparent 12px
+    );
 }
 
 ::-webkit-scrollbar {

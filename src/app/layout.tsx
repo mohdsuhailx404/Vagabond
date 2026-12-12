@@ -1,11 +1,17 @@
 import type { Metadata, Viewport } from 'next';
-import { Geist, Geist_Mono } from 'next/font/google';
+import { Bebas_Neue, Geist_Mono, Montserrat } from 'next/font/google';
 import './globals.css';
 import { VagabondProvider } from '@/context/VagabondContext';
 import { AppShell } from '@/components/AppShell';
 
-const geistSans = Geist({
-  variable: '--font-geist-sans',
+const bebasNeue = Bebas_Neue({
+  weight: '400',
+  variable: '--font-bebas',
+  subsets: ['latin'],
+});
+
+const montserrat = Montserrat({
+  variable: '--font-montserrat',
   subsets: ['latin'],
 });
 
@@ -15,9 +21,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'Vagabond — Personal Fitness & Body Recomposition',
+  title: 'VAGABOND — Train · Track · Transform',
   description:
-    'Single-user fitness operating system for structured hypertrophy training, affordable Indian nutrition, progressive overload, and body recomposition.',
+    'Your personalized fitness & body recomposition companion — become along the way.',
   manifest: '/manifest.json',
   icons: {
     icon: '/icons/icon.svg',
@@ -26,12 +32,12 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',
-    title: 'Vagabond',
+    title: 'VAGABOND',
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: '#08090c',
+  themeColor: '#15221a',
   width: 'device-width',
   initialScale: 1,
 };
@@ -44,7 +50,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} dark h-full antialiased`}
+      className={`${bebasNeue.variable} ${montserrat.variable} ${geistMono.variable} dark h-full antialiased`}
       suppressHydrationWarning
     >
       <body className="min-h-full bg-[var(--bg-app)] text-[var(--text-primary)]">

@@ -1,11 +1,11 @@
 {
-  "name": "Vagabond — Personal Fitness & Body Recomposition",
+  "name": "Vagabond — Train · Track · Transform",
   "short_name": "Vagabond",
-  "description": "Personal fitness operating system for hypertrophy training, affordable Indian nutrition, progressive overload, and body recomposition.",
+  "description": "Personal fitness & body recomposition companion — become along the way.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#08090c",
-  "theme_color": "#08090c",
+  "background_color": "#0d100e",
+  "theme_color": "#15221a",
   "orientation": "portrait-primary",
   "icons": [
     {
