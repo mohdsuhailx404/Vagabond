@@ -76,6 +76,8 @@ export interface UserProfile {
   theme: ThemeMode;
   supabaseSyncEnabled: boolean;
   notificationsEnabled: boolean;
+  onboardingCompleted?: boolean;
+  photoStorageConsent?: boolean;
   createdAt: string;
   updatedAt: string;
 }

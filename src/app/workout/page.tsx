@@ -367,7 +367,7 @@ export default function WorkoutPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Workout Management</h1>
           <p className="text-sm text-[var(--text-secondary)]">
-            5-day hypertrophy split · Double progression · 1–3 RIR discipline
+            {profile.trainingFrequencyDays || workoutDays.filter((d) => d.isCompulsory).length}-day personalized split · Double progression · 1–3 RIR discipline
           </p>
         </div>
 

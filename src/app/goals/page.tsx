@@ -1,10 +1,13 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import Link from 'next/link';
 import {
   CheckCircle2,
   Circle,
+  Edit3,
   Flag,
+  History,
   Plus,
   Sparkles,
   Target,
@@ -41,6 +44,9 @@ export default function GoalsPage() {
     bodyMeasurements,
     recoveryLogs,
     userGoals,
+    activePlan,
+    planVersions,
+    planAdjustmentHistory,
     saveUserGoal,
     deleteUserGoal,
   } = useVagabond();
@@ -90,12 +96,73 @@ export default function GoalsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">12-Week Programme &amp; Goals</h1>
-        <p className="text-sm text-[var(--text-secondary)]">
-          Structured body recomposition roadmap · Physique priorities · Data-driven assistant
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">12-Week Programme &amp; Goals</h1>
+          <p className="text-sm text-[var(--text-secondary)]">
+            Structured body recomposition roadmap · Plan rationale · Data-driven assistant
+          </p>
+        </div>
+        <Link href="/onboarding">
+          <Button size="sm" variant="outline">
+            <Edit3 className="h-3.5 w-3.5" />
+            Edit Onboarding &amp; Recalculate Plan
+          </Button>
+        </Link>
       </div>
+
+      {/* Active Personalized Plan Rationale & Formula Transparency */}
+      {activePlan && (
+        <Card>
+          <CardHeader>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <Badge variant="emerald">Active Plan v{activePlan.versionNumber}</Badge>
+                <CardTitle className="mt-1.5">
+                  {activePlan.trainingSplitName} — Plan Rationale
+                </CardTitle>
+                <CardDescription>
+                  Generated {activePlan.generatedAt.slice(0, 10)} · {activePlan.nutrition.formulaUsed}
+                </CardDescription>
+              </div>
+              <Badge variant="outline">
+                Calorie Status: {activePlan.nutrition.calorieStatus.replace(/_/g, ' ')}
+              </Badge>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-3 text-xs text-[var(--text-secondary)]">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="rounded-xl bg-[var(--bg-surface-elevated)] border border-[var(--border-subtle)] p-3 space-y-1">
+                <div className="font-semibold text-[var(--text-primary)]">Split &amp; Exercise Logic</div>
+                <p>{activePlan.reasoning.splitSelection}</p>
+                <p>{activePlan.reasoning.exerciseSelection}</p>
+              </div>
+              <div className="rounded-xl bg-[var(--bg-surface-elevated)] border border-[var(--border-subtle)] p-3 space-y-1">
+                <div className="font-semibold text-[var(--text-primary)]">Nutrition &amp; Ramp Logic</div>
+                <p>{activePlan.reasoning.nutritionStrategy}</p>
+                <p>{activePlan.reasoning.rampUpAdjustment}</p>
+              </div>
+            </div>
+
+            {(planVersions.length > 1 || planAdjustmentHistory.length > 0) && (
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] p-3 space-y-1.5">
+                <div className="font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
+                  <History className="h-3.5 w-3.5 text-[var(--accent)]" />
+                  Plan Versions &amp; Adjustment History ({planVersions.length} versions)
+                </div>
+                {planAdjustmentHistory.slice(0, 5).map((adj) => (
+                  <div key={adj.id} className="text-[11px] flex flex-wrap justify-between gap-2 border-t border-[var(--border-subtle)] pt-1.5">
+                    <span>
+                      <strong>{adj.previousValue}</strong> → <strong>{adj.newValue}</strong> ({adj.reason})
+                    </span>
+                    <span className="text-[var(--text-muted)]">{adj.timestamp.slice(0, 10)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {/* 12-Week Overview Banner */}
       <Card className="border-[var(--accent)]/30">

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import type { User as SupabaseUser } from '@supabase/supabase-js';
 import {
   BodyMeasurement,
   CardioLog,
@@ -23,6 +24,14 @@ import {
   WorkoutSession,
 } from '@/types/fitness';
 import {
+  FitnessPlanVersion,
+  OnboardingAnswers,
+  PlanAdjustmentHistoryEntry,
+  UserFitnessProfile,
+  UserPlanPreferences,
+} from '@/engine/types';
+import {
+  applyGeneratedPlanToDb,
   clearSyncOutbox,
   dbDelete,
   dbPut,
@@ -39,7 +48,25 @@ import {
   getProgrammeProgress,
 } from '@/lib/analytics';
 import { DEFAULT_USER_PROFILE } from '@/data/seed';
-import { getSupabaseClient, isSupabaseConfigured } from '@/lib/supabase';
+import {
+  getSupabaseClient,
+  isSupabaseConfigured,
+  pullCloudSnapshot,
+  pushCloudSnapshot,
+  signInWithEmail,
+  signInWithGoogle,
+  signOutSupabase,
+  signUpWithEmail,
+} from '@/lib/supabase';
+import {
+  AccountRecord,
+  EXAMPLE_ACCOUNT,
+  getActiveAccountId,
+  listAccounts,
+  removeLocalAccount,
+  saveAccountRecord,
+  setActiveAccountId,
+} from '@/lib/accounts';
 
 interface RestTimerState {
   active: boolean;
@@ -54,6 +81,9 @@ interface VagabondContextValue {
   pendingSyncCount: number;
   supabaseConfigured: boolean;
   todayISO: string;
+  accounts: AccountRecord[];
+  activeAccount: AccountRecord;
+  authUser: SupabaseUser | null;
   profile: UserProfile;
   exercises: Exercise[];
   workoutDays: WorkoutDay[];
@@ -71,11 +101,30 @@ interface VagabondContextValue {
   reminders: ReminderConfig[];
   userGoals: UserGoal[];
   groceryPrices: GroceryPriceEntry[];
+  onboardingAnswers: OnboardingAnswers | null;
+  fitnessProfile: UserFitnessProfile | null;
+  planVersions: FitnessPlanVersion[];
+  activePlan: FitnessPlanVersion | null;
+  planPreferences: UserPlanPreferences | null;
+  planAdjustmentHistory: PlanAdjustmentHistoryEntry[];
   activeSession: WorkoutSession | null;
   restTimer: RestTimerState;
   startRestTimer: (seconds: number, exerciseName: string) => void;
   stopRestTimer: () => void;
   adjustRestTimer: (delta: number) => void;
+  switchAccount: (accountId: string) => Promise<void>;
+  createLocalAccount: (displayName: string) => Promise<AccountRecord>;
+  deleteLocalAccountById: (accountId: string) => Promise<void>;
+  loginWithGoogle: () => Promise<{ ok: boolean; message: string }>;
+  loginWithEmail: (email: string, password: string) => Promise<{ ok: boolean; message: string }>;
+  registerWithEmail: (email: string, password: string) => Promise<{ ok: boolean; message: string }>;
+  logoutCloudAccount: () => Promise<void>;
+  applyPersonalizedPlan: (params: {
+    answers: OnboardingAnswers;
+    fitnessProfile: UserFitnessProfile;
+    newPlan: FitnessPlanVersion;
+    adjustmentEntry?: PlanAdjustmentHistoryEntry;
+  }) => Promise<void>;
   updateProfile: (patch: Partial<UserProfile>) => Promise<void>;
   updateWorkoutDay: (day: WorkoutDay) => Promise<void>;
   addCustomExercise: (exercise: Exercise) => Promise<void>;
@@ -122,6 +171,10 @@ export function VagabondProvider({ children }: { children: React.ReactNode }) {
   const [pendingSyncCount, setPendingSyncCount] = useState(0);
   const [todayISO, setTodayISO] = useState('2026-01-01');
 
+  const [accounts, setAccounts] = useState<AccountRecord[]>([EXAMPLE_ACCOUNT]);
+  const [activeAccountId, setActiveAccountState] = useState<string>(EXAMPLE_ACCOUNT.id);
+  const [authUser, setAuthUser] = useState<SupabaseUser | null>(null);
+
   const [profile, setProfile] = useState<UserProfile>(DEFAULT_USER_PROFILE);
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [workoutDays, setWorkoutDays] = useState<WorkoutDay[]>([]);
@@ -139,6 +192,11 @@ export function VagabondProvider({ children }: { children: React.ReactNode }) {
   const [reminders, setReminders] = useState<ReminderConfig[]>([]);
   const [userGoals, setUserGoals] = useState<UserGoal[]>([]);
   const [groceryPrices, setGroceryPrices] = useState<GroceryPriceEntry[]>([]);
+  const [onboardingAnswers, setOnboardingAnswers] = useState<OnboardingAnswers | null>(null);
+  const [fitnessProfile, setFitnessProfile] = useState<UserFitnessProfile | null>(null);
+  const [planVersions, setPlanVersions] = useState<FitnessPlanVersion[]>([]);
+  const [planPreferences, setPlanPreferences] = useState<UserPlanPreferences | null>(null);
+  const [planAdjustmentHistory, setPlanAdjustmentHistory] = useState<PlanAdjustmentHistoryEntry[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
 
   const [restTimer, setRestTimer] = useState<RestTimerState>({
@@ -168,16 +226,42 @@ export function VagabondProvider({ children }: { children: React.ReactNode }) {
     setUserGoals(snap.userGoals);
     setGroceryPrices(snap.groceryPrices);
     setPendingSyncCount(snap.pendingSyncCount);
+    setOnboardingAnswers(snap.onboardingAnswers);
+    setFitnessProfile(snap.fitnessProfile);
+    setPlanVersions(snap.planVersions);
+    setPlanPreferences(snap.planPreferences);
+    setPlanAdjustmentHistory(snap.planAdjustmentHistory);
 
     const inProgress = snap.workoutSessions.find((s) => s.status === 'in_progress');
-    if (inProgress) setActiveSessionId(inProgress.id);
+    setActiveSessionId(inProgress ? inProgress.id : null);
   }, []);
+
+  const loadAccountIntoState = useCallback(
+    async (accountId: string, displayName?: string) => {
+      setLoading(true);
+      try {
+        const snap = await loadFullSnapshot(accountId, displayName);
+        applySnapshot(snap);
+      } catch (err) {
+        console.error('Failed to load account DB:', err);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [applySnapshot]
+  );
 
   useEffect(() => {
     let mounted = true;
-    loadFullSnapshot()
+    const accs = listAccounts();
+    const currentId = getActiveAccountId();
+    const activeAcc = accs.find((a) => a.id === currentId) ?? accs[0];
+
+    loadFullSnapshot(activeAcc.id, activeAcc.displayName)
       .then((snap) => {
         if (!mounted) return;
+        setAccounts(accs);
+        setActiveAccountState(activeAcc.id);
         setTodayISO(formatDateISO(new Date()));
         if (typeof navigator !== 'undefined') setIsOnline(navigator.onLine);
         applySnapshot(snap);
@@ -187,6 +271,49 @@ export function VagabondProvider({ children }: { children: React.ReactNode }) {
         console.error('Failed to initialize Vagabond DB:', err);
         if (mounted) setLoading(false);
       });
+
+    // Listen for Supabase Auth (Google Sign-In / Email Sign-In)
+    const client = getSupabaseClient();
+    let unsubscribeAuth: (() => void) | undefined;
+    if (client) {
+      client.auth.getUser().then(({ data }) => {
+        if (mounted && data?.user) setAuthUser(data.user);
+      });
+      const { data: listener } = client.auth.onAuthStateChange(async (event, session) => {
+        if (!mounted) return;
+        const user = session?.user ?? null;
+        setAuthUser(user);
+        if ((event === 'SIGNED_IN' || event === 'INITIAL_SESSION') && user) {
+          const cloudAccountId = `cloud-${user.id}`;
+          const name =
+            (user.user_metadata?.full_name as string | undefined) ||
+            (user.user_metadata?.name as string | undefined) ||
+            user.email ||
+            'Google User';
+          const newRec: AccountRecord = {
+            id: cloudAccountId,
+            displayName: name,
+            email: user.email ?? undefined,
+            avatarUrl: user.user_metadata?.avatar_url as string | undefined,
+            provider: user.app_metadata?.provider === 'google' ? 'google' : 'email',
+            createdAt: new Date().toISOString(),
+          };
+          const updatedAccounts = saveAccountRecord(newRec);
+          setAccounts(updatedAccounts);
+
+          if (event === 'SIGNED_IN') {
+            setActiveAccountId(cloudAccountId);
+            setActiveAccountState(cloudAccountId);
+            const cloud = await pullCloudSnapshot(user.id);
+            if (cloud.ok && cloud.snapshot) {
+              await importFullSnapshot(cloud.snapshot, cloudAccountId);
+            }
+            await loadAccountIntoState(cloudAccountId, name);
+          }
+        }
+      });
+      unsubscribeAuth = () => listener.subscription.unsubscribe();
+    }
 
     if (typeof window !== 'undefined') {
       const handleOnline = () => setIsOnline(true);
@@ -205,6 +332,7 @@ export function VagabondProvider({ children }: { children: React.ReactNode }) {
 
       return () => {
         mounted = false;
+        unsubscribeAuth?.();
         window.removeEventListener('online', handleOnline);
         window.removeEventListener('offline', handleOffline);
         clearInterval(dayTicker);
@@ -213,10 +341,10 @@ export function VagabondProvider({ children }: { children: React.ReactNode }) {
 
     return () => {
       mounted = false;
+      unsubscribeAuth?.();
     };
-  }, [applySnapshot]);
+  }, [applySnapshot, loadAccountIntoState]);
 
-  // Apply theme class to document root
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const root = document.documentElement;
@@ -229,7 +357,6 @@ export function VagabondProvider({ children }: { children: React.ReactNode }) {
     }
   }, [profile.theme]);
 
-  // Rest timer countdown
   useEffect(() => {
     if (!restTimer.active) return;
     const id = setInterval(() => {
@@ -247,7 +374,6 @@ export function VagabondProvider({ children }: { children: React.ReactNode }) {
     return () => clearInterval(id);
   }, [restTimer.active]);
 
-  // Optional notification check loop (strictly when user enabled & granted browser permission)
   useEffect(() => {
     if (typeof window === 'undefined' || !profile.notificationsEnabled) return;
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
@@ -268,20 +394,119 @@ export function VagabondProvider({ children }: { children: React.ReactNode }) {
           r.lastTriggeredDate !== iso
         ) {
           new Notification(`Vagabond Reminder: ${r.title}`, {
-            body: 'Stay consistent with your daily body recomposition routine.',
+            body: 'Stay consistent with your daily routine.',
             icon: '/icons/icon.svg',
           });
           const updated = { ...r, lastTriggeredDate: iso };
           setReminders((prev) => prev.map((x) => (x.id === r.id ? updated : x)));
-          void dbPut('reminders', updated, false);
+          void dbPut('reminders', updated, false, activeAccountId);
         }
       });
     }, 30000);
 
     return () => clearInterval(timer);
-  }, [profile.notificationsEnabled, reminders]);
+  }, [profile.notificationsEnabled, reminders, activeAccountId]);
+
+  const activeAccount = useMemo(
+    () => accounts.find((a) => a.id === activeAccountId) ?? accounts[0] ?? EXAMPLE_ACCOUNT,
+    [accounts, activeAccountId]
+  );
+
+  const activePlan = useMemo(
+    () => planVersions.find((p) => p.status === 'active') ?? planVersions[0] ?? null,
+    [planVersions]
+  );
 
   const bumpPending = useCallback(() => setPendingSyncCount((c) => c + 1), []);
+
+  const switchAccount = useCallback(
+    async (accountId: string) => {
+      const target = accounts.find((a) => a.id === accountId);
+      setActiveAccountId(accountId);
+      setActiveAccountState(accountId);
+      await loadAccountIntoState(accountId, target?.displayName);
+    },
+    [accounts, loadAccountIntoState]
+  );
+
+  const createLocalAccount = useCallback(
+    async (displayName: string): Promise<AccountRecord> => {
+      const id = `local-${Date.now()}`;
+      const rec: AccountRecord = {
+        id,
+        displayName: displayName.trim() || 'New User',
+        provider: 'local',
+        createdAt: new Date().toISOString(),
+      };
+      const next = saveAccountRecord(rec);
+      setAccounts(next);
+      setActiveAccountId(id);
+      setActiveAccountState(id);
+      await loadAccountIntoState(id, rec.displayName);
+      return rec;
+    },
+    [loadAccountIntoState]
+  );
+
+  const deleteLocalAccountById = useCallback(
+    async (accountId: string) => {
+      const next = removeLocalAccount(accountId);
+      setAccounts(next);
+      const nextActive = getActiveAccountId();
+      setActiveAccountState(nextActive);
+      const target = next.find((a) => a.id === nextActive);
+      await loadAccountIntoState(nextActive, target?.displayName);
+    },
+    [loadAccountIntoState]
+  );
+
+  const loginWithGoogle = useCallback(async () => signInWithGoogle(), []);
+  const loginWithEmail = useCallback(
+    async (email: string, password: string) => signInWithEmail(email, password),
+    []
+  );
+  const registerWithEmail = useCallback(
+    async (email: string, password: string) => signUpWithEmail(email, password),
+    []
+  );
+
+  const logoutCloudAccount = useCallback(async () => {
+    await signOutSupabase();
+    setAuthUser(null);
+    await switchAccount(EXAMPLE_ACCOUNT.id);
+  }, [switchAccount]);
+
+  const applyPersonalizedPlan = useCallback(
+    async (params: {
+      answers: OnboardingAnswers;
+      fitnessProfile: UserFitnessProfile;
+      newPlan: FitnessPlanVersion;
+      adjustmentEntry?: PlanAdjustmentHistoryEntry;
+    }) => {
+      await applyGeneratedPlanToDb({
+        accountId: activeAccountId,
+        answers: params.answers,
+        fitnessProfile: params.fitnessProfile,
+        newPlan: params.newPlan,
+        existingProfile: profile,
+        previousPlans: planVersions,
+        adjustmentEntry: params.adjustmentEntry,
+      });
+      if (params.answers.displayName?.trim()) {
+        const updatedAccs = saveAccountRecord({
+          ...activeAccount,
+          displayName: params.answers.displayName.trim(),
+        });
+        setAccounts(updatedAccs);
+      }
+      const snap = await loadFullSnapshot(activeAccountId);
+      applySnapshot(snap);
+      if (authUser && isOnline) {
+        void pushCloudSnapshot(authUser.id, snap);
+      }
+    },
+    [activeAccountId, activeAccount, profile, planVersions, applySnapshot, authUser, isOnline]
+  );
 
   const startRestTimer = useCallback((seconds: number, exerciseName: string) => {
     setRestTimer({
@@ -312,44 +537,46 @@ export function VagabondProvider({ children }: { children: React.ReactNode }) {
         updatedAt: new Date().toISOString(),
       };
       setProfile(updated);
-      await dbPut('profile', updated);
+      await dbPut('profile', updated, true, activeAccountId);
       bumpPending();
     },
-    [profile, bumpPending]
+    [profile, bumpPending, activeAccountId]
   );
 
   const updateWorkoutDay = useCallback(
     async (day: WorkoutDay) => {
       setWorkoutDays((prev) => prev.map((d) => (d.id === day.id ? day : d)));
-      await dbPut('workoutDays', day);
+      await dbPut('workoutDays', day, true, activeAccountId);
       bumpPending();
     },
-    [bumpPending]
+    [bumpPending, activeAccountId]
   );
 
   const addCustomExercise = useCallback(
     async (exercise: Exercise) => {
       setExercises((prev) => [...prev, exercise]);
-      await dbPut('exercises', exercise);
+      await dbPut('exercises', exercise, true, activeAccountId);
       bumpPending();
     },
-    [bumpPending]
+    [bumpPending, activeAccountId]
   );
 
-  const recomputeAndSavePRs = useCallback(async (sessions: WorkoutSession[]) => {
-    const prs = computePersonalRecords(sessions);
-    setPersonalRecords(prs);
-    for (const pr of prs) {
-      await dbPut('personalRecords', pr, false);
-    }
-  }, []);
+  const recomputeAndSavePRs = useCallback(
+    async (sessions: WorkoutSession[]) => {
+      const prs = computePersonalRecords(sessions);
+      setPersonalRecords(prs);
+      for (const pr of prs) {
+        await dbPut('personalRecords', pr, false, activeAccountId);
+      }
+    },
+    [activeAccountId]
+  );
 
   const startWorkoutSession = useCallback(
     async (workoutDay: WorkoutDay, dateISO: string = todayISO): Promise<WorkoutSession> => {
       const prog = getProgrammeProgress(profile, workoutSessions, dateISO);
       const guidance = getOnboardingGuidance(prog.onboardingWeek, profile);
 
-      // Prefill weights/reps from most recent session of each exercise if available
       const orderedSessions = [...workoutSessions]
         .filter((s) => s.status === 'completed' || s.status === 'incomplete_saved')
         .sort((a, b) => b.date.localeCompare(a.date));
@@ -413,11 +640,11 @@ export function VagabondProvider({ children }: { children: React.ReactNode }) {
 
       setWorkoutSessions((prev) => [session, ...prev]);
       setActiveSessionId(session.id);
-      await dbPut('workoutSessions', session);
+      await dbPut('workoutSessions', session, true, activeAccountId);
       bumpPending();
       return session;
     },
-    [todayISO, profile, workoutSessions, bumpPending]
+    [todayISO, profile, workoutSessions, bumpPending, activeAccountId]
   );
 
   const resumeWorkoutSession = useCallback((sessionId: string) => {
@@ -428,9 +655,9 @@ export function VagabondProvider({ children }: { children: React.ReactNode }) {
     async (session: WorkoutSession) => {
       const nextSessions = workoutSessions.map((s) => (s.id === session.id ? session : s));
       setWorkoutSessions(nextSessions);
-      await dbPut('workoutSessions', session);
+      await dbPut('workoutSessions', session, true, activeAccountId);
     },
-    [workoutSessions]
+    [workoutSessions, activeAccountId]
   );
 
   const activeSession = useMemo(
@@ -455,11 +682,11 @@ export function VagabondProvider({ children }: { children: React.ReactNode }) {
       setWorkoutSessions(nextSessions);
       setActiveSessionId(null);
       setRestTimer((prev) => ({ ...prev, active: false }));
-      await dbPut('workoutSessions', completed);
+      await dbPut('workoutSessions', completed, true, activeAccountId);
       await recomputeAndSavePRs(nextSessions);
       bumpPending();
     },
-    [activeSession, workoutSessions, recomputeAndSavePRs, bumpPending]
+    [activeSession, workoutSessions, recomputeAndSavePRs, bumpPending, activeAccountId]
   );
 
   const saveIncompleteActiveSession = useCallback(async () => {
@@ -472,21 +699,21 @@ export function VagabondProvider({ children }: { children: React.ReactNode }) {
     const nextSessions = workoutSessions.map((s) => (s.id === saved.id ? saved : s));
     setWorkoutSessions(nextSessions);
     setActiveSessionId(null);
-    await dbPut('workoutSessions', saved);
+    await dbPut('workoutSessions', saved, true, activeAccountId);
     await recomputeAndSavePRs(nextSessions);
     bumpPending();
-  }, [activeSession, workoutSessions, recomputeAndSavePRs, bumpPending]);
+  }, [activeSession, workoutSessions, recomputeAndSavePRs, bumpPending, activeAccountId]);
 
   const deleteWorkoutSession = useCallback(
     async (sessionId: string) => {
       const nextSessions = workoutSessions.filter((s) => s.id !== sessionId);
       setWorkoutSessions(nextSessions);
       if (activeSessionId === sessionId) setActiveSessionId(null);
-      await dbDelete('workoutSessions', sessionId);
+      await dbDelete('workoutSessions', sessionId, true, activeAccountId);
       await recomputeAndSavePRs(nextSessions);
       bumpPending();
     },
-    [workoutSessions, activeSessionId, recomputeAndSavePRs, bumpPending]
+    [workoutSessions, activeSessionId, recomputeAndSavePRs, bumpPending, activeAccountId]
   );
 
   const logFoodEntry = useCallback(
@@ -498,28 +725,28 @@ export function VagabondProvider({ children }: { children: React.ReactNode }) {
         syncStatus: 'pending',
       };
       setFoodLogs((prev) => [full, ...prev]);
-      await dbPut('foodLogs', full);
+      await dbPut('foodLogs', full, true, activeAccountId);
       bumpPending();
     },
-    [bumpPending]
+    [bumpPending, activeAccountId]
   );
 
   const updateFoodLogEntry = useCallback(
     async (entry: FoodLogEntry) => {
       setFoodLogs((prev) => prev.map((f) => (f.id === entry.id ? entry : f)));
-      await dbPut('foodLogs', entry);
+      await dbPut('foodLogs', entry, true, activeAccountId);
       bumpPending();
     },
-    [bumpPending]
+    [bumpPending, activeAccountId]
   );
 
   const deleteFoodLogEntry = useCallback(
     async (id: string) => {
       setFoodLogs((prev) => prev.filter((f) => f.id !== id));
-      await dbDelete('foodLogs', id);
+      await dbDelete('foodLogs', id, true, activeAccountId);
       bumpPending();
     },
-    [bumpPending]
+    [bumpPending, activeAccountId]
   );
 
   const logMealTemplate = useCallback(
@@ -550,7 +777,7 @@ export function VagabondProvider({ children }: { children: React.ReactNode }) {
           syncStatus: 'pending',
         };
         newEntries.push(entry);
-        await dbPut('foodLogs', entry);
+        await dbPut('foodLogs', entry, true, activeAccountId);
       }
 
       if (newEntries.length > 0) {
@@ -558,13 +785,13 @@ export function VagabondProvider({ children }: { children: React.ReactNode }) {
         bumpPending();
       }
     },
-    [todayISO, groceryPrices, foods, bumpPending]
+    [todayISO, groceryPrices, foods, bumpPending, activeAccountId]
   );
 
   const addCustomFood = useCallback(
     async (food: FoodItem) => {
       setFoods((prev) => [...prev, food]);
-      await dbPut('foods', food);
+      await dbPut('foods', food, true, activeAccountId);
       if (food.defaultUnitPriceInr !== undefined) {
         const gp: GroceryPriceEntry = {
           foodId: food.id,
@@ -572,11 +799,11 @@ export function VagabondProvider({ children }: { children: React.ReactNode }) {
           updatedAt: new Date().toISOString(),
         };
         setGroceryPrices((prev) => [...prev.filter((p) => p.foodId !== food.id), gp]);
-        await dbPut('groceryPrices', gp);
+        await dbPut('groceryPrices', gp, true, activeAccountId);
       }
       bumpPending();
     },
-    [bumpPending]
+    [bumpPending, activeAccountId]
   );
 
   const saveMealTemplate = useCallback(
@@ -585,19 +812,19 @@ export function VagabondProvider({ children }: { children: React.ReactNode }) {
         const exists = prev.some((t) => t.id === template.id);
         return exists ? prev.map((t) => (t.id === template.id ? template : t)) : [...prev, template];
       });
-      await dbPut('mealTemplates', template);
+      await dbPut('mealTemplates', template, true, activeAccountId);
       bumpPending();
     },
-    [bumpPending]
+    [bumpPending, activeAccountId]
   );
 
   const deleteMealTemplate = useCallback(
     async (id: string) => {
       setMealTemplates((prev) => prev.filter((t) => t.id !== id));
-      await dbDelete('mealTemplates', id);
+      await dbDelete('mealTemplates', id, true, activeAccountId);
       bumpPending();
     },
-    [bumpPending]
+    [bumpPending, activeAccountId]
   );
 
   const updateGroceryPrice = useCallback(
@@ -608,10 +835,10 @@ export function VagabondProvider({ children }: { children: React.ReactNode }) {
         updatedAt: new Date().toISOString(),
       };
       setGroceryPrices((prev) => [...prev.filter((p) => p.foodId !== foodId), entry]);
-      await dbPut('groceryPrices', entry);
+      await dbPut('groceryPrices', entry, true, activeAccountId);
       bumpPending();
     },
-    [bumpPending]
+    [bumpPending, activeAccountId]
   );
 
   const saveBodyMeasurement = useCallback(
@@ -620,37 +847,39 @@ export function VagabondProvider({ children }: { children: React.ReactNode }) {
         const next = [...prev.filter((x) => x.id !== m.id), m];
         return next.sort((a, b) => a.date.localeCompare(b.date));
       });
-      await dbPut('bodyMeasurements', m);
+      await dbPut('bodyMeasurements', m, true, activeAccountId);
       bumpPending();
     },
-    [bumpPending]
+    [bumpPending, activeAccountId]
   );
 
   const deleteBodyMeasurement = useCallback(
     async (id: string) => {
       setBodyMeasurements((prev) => prev.filter((m) => m.id !== id));
-      await dbDelete('bodyMeasurements', id);
+      await dbDelete('bodyMeasurements', id, true, activeAccountId);
       bumpPending();
     },
-    [bumpPending]
+    [bumpPending, activeAccountId]
   );
 
   const saveProgressPhoto = useCallback(
     async (p: ProgressPhoto) => {
-      setProgressPhotos((prev) => [p, ...prev.filter((x) => x.id !== p.id)].sort((a, b) => b.date.localeCompare(a.date)));
-      await dbPut('progressPhotos', p);
+      setProgressPhotos((prev) =>
+        [p, ...prev.filter((x) => x.id !== p.id)].sort((a, b) => b.date.localeCompare(a.date))
+      );
+      await dbPut('progressPhotos', p, true, activeAccountId);
       bumpPending();
     },
-    [bumpPending]
+    [bumpPending, activeAccountId]
   );
 
   const deleteProgressPhoto = useCallback(
     async (id: string) => {
       setProgressPhotos((prev) => prev.filter((p) => p.id !== id));
-      await dbDelete('progressPhotos', id);
+      await dbDelete('progressPhotos', id, true, activeAccountId);
       bumpPending();
     },
-    [bumpPending]
+    [bumpPending, activeAccountId]
   );
 
   const upsertRecoveryLog = useCallback(
@@ -659,10 +888,10 @@ export function VagabondProvider({ children }: { children: React.ReactNode }) {
         const next = [...prev.filter((r) => r.date !== log.date && r.id !== log.id), log];
         return next.sort((a, b) => a.date.localeCompare(b.date));
       });
-      await dbPut('recoveryLogs', log);
+      await dbPut('recoveryLogs', log, true, activeAccountId);
       bumpPending();
     },
-    [bumpPending]
+    [bumpPending, activeAccountId]
   );
 
   const quickAddWater = useCallback(
@@ -695,19 +924,19 @@ export function VagabondProvider({ children }: { children: React.ReactNode }) {
   const saveCardioLog = useCallback(
     async (log: CardioLog) => {
       setCardioLogs((prev) => [log, ...prev.filter((c) => c.id !== log.id)]);
-      await dbPut('cardioLogs', log);
+      await dbPut('cardioLogs', log, true, activeAccountId);
       bumpPending();
     },
-    [bumpPending]
+    [bumpPending, activeAccountId]
   );
 
   const deleteCardioLog = useCallback(
     async (id: string) => {
       setCardioLogs((prev) => prev.filter((c) => c.id !== id));
-      await dbDelete('cardioLogs', id);
+      await dbDelete('cardioLogs', id, true, activeAccountId);
       bumpPending();
     },
-    [bumpPending]
+    [bumpPending, activeAccountId]
   );
 
   const toggleHabitCompletion = useCallback(
@@ -723,10 +952,10 @@ export function VagabondProvider({ children }: { children: React.ReactNode }) {
         completedHabitIds: nextIds,
       };
       setHabitCompletions((prev) => [...prev.filter((x) => x.date !== dateISO), nextEntry]);
-      await dbPut('habitCompletions', nextEntry);
+      await dbPut('habitCompletions', nextEntry, true, activeAccountId);
       bumpPending();
     },
-    [todayISO, habitCompletions, bumpPending]
+    [todayISO, habitCompletions, bumpPending, activeAccountId]
   );
 
   const addCustomHabit = useCallback(
@@ -740,19 +969,19 @@ export function VagabondProvider({ children }: { children: React.ReactNode }) {
         active: true,
       };
       setDailyHabits((prev) => [...prev, newHabit]);
-      await dbPut('dailyHabits', newHabit);
+      await dbPut('dailyHabits', newHabit, true, activeAccountId);
       bumpPending();
     },
-    [dailyHabits.length, bumpPending]
+    [dailyHabits.length, bumpPending, activeAccountId]
   );
 
   const deleteHabit = useCallback(
     async (habitId: string) => {
       setDailyHabits((prev) => prev.filter((h) => h.id !== habitId));
-      await dbDelete('dailyHabits', habitId);
+      await dbDelete('dailyHabits', habitId, true, activeAccountId);
       bumpPending();
     },
-    [bumpPending]
+    [bumpPending, activeAccountId]
   );
 
   const saveUserGoal = useCallback(
@@ -761,19 +990,19 @@ export function VagabondProvider({ children }: { children: React.ReactNode }) {
         const exists = prev.some((g) => g.id === goal.id);
         return exists ? prev.map((g) => (g.id === goal.id ? goal : g)) : [...prev, goal];
       });
-      await dbPut('userGoals', goal);
+      await dbPut('userGoals', goal, true, activeAccountId);
       bumpPending();
     },
-    [bumpPending]
+    [bumpPending, activeAccountId]
   );
 
   const deleteUserGoal = useCallback(
     async (id: string) => {
       setUserGoals((prev) => prev.filter((g) => g.id !== id));
-      await dbDelete('userGoals', id);
+      await dbDelete('userGoals', id, true, activeAccountId);
       bumpPending();
     },
-    [bumpPending]
+    [bumpPending, activeAccountId]
   );
 
   const saveReminder = useCallback(
@@ -782,72 +1011,20 @@ export function VagabondProvider({ children }: { children: React.ReactNode }) {
         const exists = prev.some((r) => r.id === reminder.id);
         return exists ? prev.map((r) => (r.id === reminder.id ? reminder : r)) : [...prev, reminder];
       });
-      await dbPut('reminders', reminder);
+      await dbPut('reminders', reminder, true, activeAccountId);
       bumpPending();
     },
-    [bumpPending]
+    [bumpPending, activeAccountId]
   );
 
   const deleteReminder = useCallback(
     async (id: string) => {
       setReminders((prev) => prev.filter((r) => r.id !== id));
-      await dbDelete('reminders', id);
+      await dbDelete('reminders', id, true, activeAccountId);
       bumpPending();
     },
-    [bumpPending]
+    [bumpPending, activeAccountId]
   );
-
-  const syncNow = useCallback(async (): Promise<{ ok: boolean; message: string }> => {
-    if (!isOnline) {
-      return { ok: false, message: 'Offline — changes are safely stored in IndexedDB and queued.' };
-    }
-    if (!isSupabaseConfigured()) {
-      await clearSyncOutbox();
-      setPendingSyncCount(0);
-      return {
-        ok: true,
-        message: 'Local IndexedDB storage is up to date. Add Supabase env keys to enable cloud sync.',
-      };
-    }
-    const client = getSupabaseClient();
-    if (!client) {
-      return { ok: false, message: 'Supabase client unavailable.' };
-    }
-    try {
-      const { data: authData } = await client.auth.getUser();
-      if (!authData?.user) {
-        return {
-          ok: false,
-          message: 'Supabase configured, but no authenticated user session. Sign in via Settings to sync.',
-        };
-      }
-      // Sync key profile & logs snapshot
-      await client.from('user_profiles').upsert({
-        id: authData.user.id,
-        name: profile.name,
-        age: profile.age,
-        height_cm: profile.heightCm,
-        starting_weight_kg: profile.startingWeightKg,
-        starting_waist_in: profile.startingWaistIn,
-        calorie_target_min: profile.calorieTargetMin,
-        calorie_target_max: profile.calorieTargetMax,
-        protein_target_min: profile.proteinTargetMin,
-        protein_target_max: profile.proteinTargetMax,
-        water_target_liters: profile.waterTargetLiters,
-        sleep_target_hours: profile.sleepTargetHours,
-        programme_start_date: profile.programmeStartDate,
-        updated_at: new Date().toISOString(),
-      });
-      await clearSyncOutbox();
-      setPendingSyncCount(0);
-      return { ok: true, message: 'Synced successfully with Supabase.' };
-    } catch (err) {
-      return {
-        ok: false,
-        message: `Sync deferred: ${err instanceof Error ? err.message : 'Unknown error'}`,
-      };
-    }
-  }, [isOnline, profile]);
 
   const exportSnapshotJson = useCallback((): VagabondSnapshot => {
     return {
@@ -869,6 +1046,11 @@ export function VagabondProvider({ children }: { children: React.ReactNode }) {
       userGoals,
       groceryPrices,
       pendingSyncCount,
+      onboardingAnswers,
+      fitnessProfile,
+      planVersions,
+      planPreferences,
+      planAdjustmentHistory,
     };
   }, [
     profile,
@@ -889,23 +1071,55 @@ export function VagabondProvider({ children }: { children: React.ReactNode }) {
     userGoals,
     groceryPrices,
     pendingSyncCount,
+    onboardingAnswers,
+    fitnessProfile,
+    planVersions,
+    planPreferences,
+    planAdjustmentHistory,
   ]);
+
+  const syncNow = useCallback(async (): Promise<{ ok: boolean; message: string }> => {
+    if (!isOnline) {
+      return { ok: false, message: 'Offline — changes are safely stored locally and queued.' };
+    }
+    if (!isSupabaseConfigured()) {
+      await clearSyncOutbox(activeAccountId);
+      setPendingSyncCount(0);
+      return {
+        ok: true,
+        message: 'Local IndexedDB storage is up to date. Configure Supabase env vars for Google Sign-In & cloud sync.',
+      };
+    }
+    if (!authUser) {
+      return {
+        ok: false,
+        message: 'Sign in with Google or Email in the Account switcher to sync across devices.',
+      };
+    }
+    const snap = exportSnapshotJson();
+    const res = await pushCloudSnapshot(authUser.id, snap);
+    if (res.ok) {
+      await clearSyncOutbox(activeAccountId);
+      setPendingSyncCount(0);
+    }
+    return res;
+  }, [isOnline, activeAccountId, authUser, exportSnapshotJson]);
 
   const importSnapshotJson = useCallback(
     async (data: Partial<VagabondSnapshot>) => {
-      await importFullSnapshot(data);
-      const fresh = await loadFullSnapshot();
+      await importFullSnapshot(data, activeAccountId);
+      const fresh = await loadFullSnapshot(activeAccountId);
       applySnapshot(fresh);
     },
-    [applySnapshot]
+    [applySnapshot, activeAccountId]
   );
 
   const resetAllData = useCallback(async () => {
-    await resetAllDataToDefaults();
-    const fresh = await loadFullSnapshot();
+    await resetAllDataToDefaults(activeAccountId);
+    const fresh = await loadFullSnapshot(activeAccountId);
     applySnapshot(fresh);
     setActiveSessionId(null);
-  }, [applySnapshot]);
+  }, [applySnapshot, activeAccountId]);
 
   const value: VagabondContextValue = {
     loading,
@@ -913,6 +1127,9 @@ export function VagabondProvider({ children }: { children: React.ReactNode }) {
     pendingSyncCount,
     supabaseConfigured: isSupabaseConfigured(),
     todayISO,
+    accounts,
+    activeAccount,
+    authUser,
     profile,
     exercises,
     workoutDays,
@@ -930,11 +1147,25 @@ export function VagabondProvider({ children }: { children: React.ReactNode }) {
     reminders,
     userGoals,
     groceryPrices,
+    onboardingAnswers,
+    fitnessProfile,
+    planVersions,
+    activePlan,
+    planPreferences,
+    planAdjustmentHistory,
     activeSession,
     restTimer,
     startRestTimer,
     stopRestTimer,
     adjustRestTimer,
+    switchAccount,
+    createLocalAccount,
+    deleteLocalAccountById,
+    loginWithGoogle,
+    loginWithEmail,
+    registerWithEmail,
+    logoutCloudAccount,
+    applyPersonalizedPlan,
     updateProfile,
     updateWorkoutDay,
     addCustomExercise,

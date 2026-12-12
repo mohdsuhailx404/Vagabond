@@ -70,6 +70,7 @@ export default function ProgressPage() {
     deleteBodyMeasurement,
     saveProgressPhoto,
     deleteProgressPhoto,
+    updateProfile,
   } = useVagabond();
 
   const [tab, setTab] = useState<ProgressTab>('charts');
@@ -668,53 +669,72 @@ export default function ProgressPage() {
                 Stored privately on your device (and optional Supabase Storage). Photos are never altered or beautified.
               </CardDescription>
             </CardHeader>
-            <CardContent className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
-              <div>
-                <Label htmlFor="photo-date">Date</Label>
-                <Input
-                  id="photo-date"
-                  type="date"
-                  value={photoDate}
-                  onChange={(e) => setPhotoDate(e.target.value)}
-                />
-              </div>
-              <div>
-                <Label htmlFor="photo-angle">Angle</Label>
-                <Select
-                  id="photo-angle"
-                  value={photoAngle}
-                  onChange={(e) => setPhotoAngle(e.target.value as PhotoAngle)}
-                >
-                  <option value="front">Front</option>
-                  <option value="side">Side</option>
-                  <option value="back">Back</option>
-                </Select>
-              </div>
-              <div>
-                <Label htmlFor="photo-notes">Notes (optional)</Label>
-                <Input
-                  id="photo-notes"
-                  placeholder="Morning fasted, natural lighting..."
-                  value={photoNotes}
-                  onChange={(e) => setPhotoNotes(e.target.value)}
-                />
-              </div>
-              <div>
-                <Label htmlFor="photo-file-input" className="sr-only">
-                  Choose Image
-                </Label>
-                <label className="flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 text-sm font-semibold text-[var(--accent-foreground)] hover:brightness-95">
-                  <Upload className="h-4 w-4" />
-                  Upload Photo
-                  <input
-                    id="photo-file-input"
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={handlePhotoUpload}
-                  />
-                </label>
-              </div>
+            <CardContent className="space-y-4">
+              {!profile.photoStorageConsent ? (
+                <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs space-y-2.5">
+                  <div className="font-semibold text-amber-300">
+                    Privacy Permission Required for Progress Photographs
+                  </div>
+                  <p className="text-[var(--text-secondary)]">
+                    Progress photos stay private to your account ({profile.name}) and are never altered, beautified, or shared. Confirm below if you would like to store photos on this account.
+                  </p>
+                  <Button
+                    size="sm"
+                    onClick={() => updateProfile({ photoStorageConsent: true })}
+                  >
+                    Allow Private Photo Storage
+                  </Button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+                  <div>
+                    <Label htmlFor="photo-date">Date</Label>
+                    <Input
+                      id="photo-date"
+                      type="date"
+                      value={photoDate}
+                      onChange={(e) => setPhotoDate(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="photo-angle">Angle</Label>
+                    <Select
+                      id="photo-angle"
+                      value={photoAngle}
+                      onChange={(e) => setPhotoAngle(e.target.value as PhotoAngle)}
+                    >
+                      <option value="front">Front</option>
+                      <option value="side">Side</option>
+                      <option value="back">Back</option>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label htmlFor="photo-notes">Notes (optional)</Label>
+                    <Input
+                      id="photo-notes"
+                      placeholder="Morning fasted, natural lighting..."
+                      value={photoNotes}
+                      onChange={(e) => setPhotoNotes(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="photo-file-input" className="sr-only">
+                      Choose Image
+                    </Label>
+                    <label className="flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 text-sm font-semibold text-[var(--accent-foreground)] hover:brightness-95">
+                      <Upload className="h-4 w-4" />
+                      Upload Photo
+                      <input
+                        id="photo-file-input"
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={handlePhotoUpload}
+                      />
+                    </label>
+                  </div>
+                </div>
+              )}
             </CardContent>
           </Card>
 

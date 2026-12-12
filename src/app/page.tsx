@@ -161,8 +161,9 @@ export default function DashboardPage() {
       (s) => s.date >= weekStart && s.date <= todayISO && s.status === 'completed' && compulsoryDows.has(s.dayOfWeek)
     );
     const uniqueCompletedDays = new Set(thisWeekCompleted.map((s) => s.date)).size;
-    const remainingSessions = Math.max(0, 5 - uniqueCompletedDays);
-    const adherencePct = Math.min(100, Math.round((uniqueCompletedDays / 5) * 100));
+    const compulsoryCount = Math.max(1, compulsoryDows.size || profile.trainingFrequencyDays || 5);
+    const remainingSessions = Math.max(0, compulsoryCount - uniqueCompletedDays);
+    const adherencePct = Math.min(100, Math.round((uniqueCompletedDays / compulsoryCount) * 100));
 
     // Average protein over logged days in last 7 days
     const proteinByDay = new Map<string, number>();
@@ -192,13 +193,14 @@ export default function DashboardPage() {
 
     return {
       completedGymSessions: uniqueCompletedDays,
+      compulsoryCount,
       remainingSessions,
       adherencePct,
       avgProtein,
       avgSleep,
       weeklyWeightTrend,
     };
-  }, [todayISO, workoutDays, workoutSessions, foodLogs, recoveryLogs, bodyMeasurements]);
+  }, [todayISO, workoutDays, workoutSessions, foodLogs, recoveryLogs, bodyMeasurements, profile.trainingFrequencyDays]);
 
   // Daily Habit Status (combines auto-computed status + manual check-offs)
   const manualCompletedIds = useMemo(
@@ -470,10 +472,10 @@ export default function DashboardPage() {
                   )}
                 </div>
                 <CardTitle className="text-xl mt-2">
-                  {todayWorkoutDay?.title ?? 'Rest Day'}
+                  {todayWorkoutDay?.title ?? 'No Split Configured Yet'}
                 </CardTitle>
                 <CardDescription className="mt-0.5">
-                  {todayWorkoutDay?.focus}
+                  {todayWorkoutDay?.focus ?? 'Complete onboarding to generate your individualized split.'}
                 </CardDescription>
               </div>
               <div className="text-right shrink-0">
@@ -525,21 +527,28 @@ export default function DashboardPage() {
                     );
                   })}
                 </div>
-              ) : (
+              ) : todayWorkoutDay ? (
                 <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] p-4 text-sm space-y-2">
                   <div className="font-medium text-emerald-400">
-                    {todayWorkoutDay?.isRestDay ? 'Complete Rest Day' : 'Active Recovery Protocol'}
+                    {todayWorkoutDay.isRestDay ? 'Complete Rest Day' : 'Active Recovery Protocol'}
                   </div>
-                  {todayWorkoutDay?.cardioPrescription && (
+                  {todayWorkoutDay.cardioPrescription && (
                     <p className="text-xs text-[var(--text-secondary)]">
                       • Cardio: {todayWorkoutDay.cardioPrescription}
                     </p>
                   )}
-                  {todayWorkoutDay?.mobilityPrescription && (
+                  {todayWorkoutDay.mobilityPrescription && (
                     <p className="text-xs text-[var(--text-secondary)]">
                       • Mobility: {todayWorkoutDay.mobilityPrescription}
                     </p>
                   )}
+                </div>
+              ) : (
+                <div className="rounded-xl border border-dashed border-[var(--border-strong)] p-4 text-xs text-[var(--text-secondary)] space-y-2">
+                  <div>Your individualized training split has not been generated yet.</div>
+                  <Link href="/onboarding" className="inline-block text-[var(--accent)] font-semibold hover:underline">
+                    Open Personalized Onboarding →
+                  </Link>
                 </div>
               )}
             </CardContent>
@@ -795,7 +804,7 @@ export default function DashboardPage() {
           <CardHeader className="flex flex-row items-center justify-between">
             <div>
               <CardTitle>Weekly Overview</CardTitle>
-              <CardDescription>Mon–Sat 5 compulsory gym days</CardDescription>
+              <CardDescription>{weekStats.compulsoryCount} compulsory gym days/week</CardDescription>
             </div>
             <Badge variant={weekStats.adherencePct >= 80 ? 'emerald' : 'default'}>
               {weekStats.adherencePct}% Adherence
@@ -807,7 +816,7 @@ export default function DashboardPage() {
                 <div className="text-[11px] text-[var(--text-muted)]">Gym Sessions</div>
                 <div className="text-lg font-bold tabular-nums">
                   {weekStats.completedGymSessions}{' '}
-                  <span className="text-xs font-normal text-[var(--text-muted)]">/ 5</span>
+                  <span className="text-xs font-normal text-[var(--text-muted)]">/ {weekStats.compulsoryCount}</span>
                 </div>
                 <div className="text-[11px] text-[var(--text-secondary)]">
                   {weekStats.remainingSessions} remaining

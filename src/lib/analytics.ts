@@ -65,9 +65,10 @@ export function getProgrammeProgress(profile: UserProfile, sessions: WorkoutSess
     TWELVE_WEEK_PHASES.find((p) => p.weeks.includes(currentWeek)) ??
     TWELVE_WEEK_PHASES[TWELVE_WEEK_PHASES.length - 1];
 
+  const weeklyTarget = Math.max(1, profile.trainingFrequencyDays || 5);
   const completedCompulsorySessions = sessions.filter((s) => s.status === 'completed').length;
   const elapsedWeeks = Math.max(1, Math.min(12, Math.ceil((elapsedDays + 1) / 7)));
-  const expectedSessionsSoFar = Math.min(60, elapsedWeeks * 5);
+  const expectedSessionsSoFar = Math.min(weeklyTarget * 12, elapsedWeeks * weeklyTarget);
   const adherencePct =
     expectedSessionsSoFar > 0
       ? Math.min(100, Math.round((completedCompulsorySessions / expectedSessionsSoFar) * 100))

@@ -374,3 +374,102 @@ create policy "Users manage own progress photos storage"
 on storage.objects for all
 using (bucket_id = 'progress-photos' and auth.uid()::text = (storage.foldername(name))[1])
 with check (bucket_id = 'progress-photos' and auth.uid()::text = (storage.foldername(name))[1]);
+
+-- 8. Personalization Engine & Multi-User Plan Tables (PROJECT RECOMP)
+create table if not exists public.user_fitness_profiles (
+  user_id uuid primary key references public.users(id) on delete cascade,
+  age jsonb,
+  sex_for_calculation jsonb not null,
+  height_cm jsonb,
+  current_weight_kg jsonb,
+  waist_in jsonb,
+  experience_level jsonb not null,
+  recent_break_weeks jsonb not null,
+  injuries_or_limitations jsonb not null default '[]'::jsonb,
+  injury_details text,
+  activity_level jsonb not null,
+  sleep_bracket jsonb not null,
+  dietary_pattern jsonb not null,
+  food_budget jsonb not null,
+  supplement_preference jsonb not null,
+  training_location jsonb not null,
+  equipment jsonb not null default '[]'::jsonb,
+  preferred_days jsonb not null,
+  session_duration_minutes jsonb not null,
+  preferred_workout_time jsonb not null,
+  primary_goal jsonb not null,
+  secondary_goals jsonb not null default '[]'::jsonb,
+  physique_preference jsonb not null,
+  priority_muscles jsonb not null default '[]'::jsonb,
+  onboarding_completed_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.onboarding_answers (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.users(id) on delete cascade,
+  schema_version int not null default 1,
+  answers jsonb not null,
+  answered_at timestamptz not null default now()
+);
+
+create table if not exists public.fitness_plan_versions (
+  id text primary key,
+  user_id uuid not null references public.users(id) on delete cascade,
+  version_number int not null,
+  generated_at timestamptz not null default now(),
+  goal text not null,
+  training_split text not null,
+  weekly_schedule jsonb not null,
+  exercise_plan jsonb not null default '[]'::jsonb,
+  calorie_target jsonb not null,
+  protein_target jsonb not null,
+  carbohydrate_target jsonb not null,
+  fat_target jsonb not null,
+  cardio_plan jsonb not null,
+  recovery_plan jsonb not null,
+  reasoning jsonb not null,
+  status text not null check (status in ('active', 'archived'))
+);
+
+create table if not exists public.user_plan_preferences (
+  user_id uuid primary key references public.users(id) on delete cascade,
+  preferred_training_days jsonb,
+  excluded_food_ids jsonb not null default '[]'::jsonb,
+  exercise_substitutions jsonb not null default '{}'::jsonb,
+  custom_targets jsonb,
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.plan_adjustment_history (
+  id text primary key,
+  user_id uuid not null references public.users(id) on delete cascade,
+  field text not null,
+  previous_value text not null,
+  new_value text not null,
+  reason text not null,
+  triggering_data text not null,
+  user_approved boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+-- Cross-device full workspace snapshot sync per authenticated user
+create table if not exists public.user_sync_snapshots (
+  user_id uuid primary key references public.users(id) on delete cascade,
+  snapshot jsonb not null,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.user_fitness_profiles enable row level security;
+alter table public.onboarding_answers enable row level security;
+alter table public.fitness_plan_versions enable row level security;
+alter table public.user_plan_preferences enable row level security;
+alter table public.plan_adjustment_history enable row level security;
+alter table public.user_sync_snapshots enable row level security;
+
+create policy "Users manage own fitness profile" on public.user_fitness_profiles for all using (auth.uid() = user_id);
+create policy "Users manage own onboarding answers" on public.onboarding_answers for all using (auth.uid() = user_id);
+create policy "Users manage own plan versions" on public.fitness_plan_versions for all using (auth.uid() = user_id);
+create policy "Users manage own plan preferences" on public.user_plan_preferences for all using (auth.uid() = user_id);
+create policy "Users manage own plan adjustment history" on public.plan_adjustment_history for all using (auth.uid() = user_id);
+create policy "Users manage own sync snapshots" on public.user_sync_snapshots for all using (auth.uid() = user_id);

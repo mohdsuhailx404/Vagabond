@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -10,8 +10,10 @@ import {
   HeartPulse,
   LayoutDashboard,
   Settings,
+  Sparkles,
   Target,
   TrendingUp,
+  UserCircle2,
   Utensils,
   Wifi,
   WifiOff,
@@ -21,6 +23,7 @@ import {
 import { useVagabond } from '@/context/VagabondContext';
 import { getProgrammeProgress } from '@/lib/analytics';
 import { cn } from '@/components/ui/primitives';
+import { AccountModal } from '@/components/AccountModal';
 
 const NAV_ITEMS = [
   { href: '/', label: 'Dashboard', icon: LayoutDashboard },
@@ -40,6 +43,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     loading,
     isOnline,
     pendingSyncCount,
+    activeAccount,
+    authUser,
     profile,
     workoutSessions,
     todayISO,
@@ -48,6 +53,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     stopRestTimer,
     adjustRestTimer,
   } = useVagabond();
+
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
 
   const prog = getProgrammeProgress(profile, workoutSessions, todayISO);
 
@@ -111,7 +118,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
 
-        <div className="p-4 border-t border-[var(--border-subtle)] space-y-2 text-xs">
+        <div className="p-4 border-t border-[var(--border-subtle)] space-y-2.5 text-xs">
+          <button
+            type="button"
+            onClick={() => setAccountModalOpen(true)}
+            className="w-full flex items-center gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-3 py-2 text-left hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+          >
+            <UserCircle2 className="h-5 w-5 text-[var(--accent)] shrink-0" />
+            <div className="min-w-0 flex-1">
+              <div className="font-semibold truncate">{activeAccount.displayName}</div>
+              <div className="text-[10px] text-[var(--text-muted)] truncate">
+                {authUser ? `Synced · ${authUser.email ?? 'Google'}` : 'Switch Profile / Sign In'}
+              </div>
+            </div>
+          </button>
           <div className="flex items-center justify-between text-[var(--text-secondary)]">
             <span className="inline-flex items-center gap-1.5">
               {isOnline ? (
@@ -128,7 +148,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             )}
           </div>
           <div className="text-[11px] text-[var(--text-muted)]">
-            Target: {profile.calorieTargetMin}–{profile.calorieTargetMax} kcal · {profile.proteinTargetMin}–{profile.proteinTargetMax}g P
+            Target: {profile.calorieTargetMin || '—'}–{profile.calorieTargetMax || '—'} kcal · {profile.proteinTargetMin || '—'}–{profile.proteinTargetMax || '—'}g P
           </div>
         </div>
       </aside>
@@ -148,6 +168,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </Link>
 
         <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setAccountModalOpen(true)}
+            aria-label="Accounts and Google Sign-In"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] text-[var(--text-primary)] cursor-pointer"
+          >
+            <UserCircle2 className="h-3.5 w-3.5 text-[var(--accent)]" />
+            <span className="max-w-[70px] truncate">{activeAccount.displayName}</span>
+          </button>
           <span
             className={cn(
               'inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] border',
@@ -157,7 +186,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             )}
           >
             {isOnline ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
-            {isOnline ? 'Ready' : 'Offline'}
           </span>
           <Link
             href="/goals"
@@ -232,6 +260,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         )}
 
         <div className="mx-auto max-w-6xl px-4 sm:px-6 py-5 sm:py-6">
+          {!loading && profile.onboardingCompleted === false && pathname !== '/onboarding' && (
+            <div className="mb-5 rounded-2xl border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5 text-xs">
+                <Sparkles className="h-4 w-4 text-[var(--accent)] shrink-0 mt-0.5" />
+                <div>
+                  <div className="font-semibold text-sm">
+                    Welcome, {activeAccount.displayName} — Let&apos;s build your personalized plan
+                  </div>
+                  <p className="text-[var(--text-secondary)]">
+                    Complete the quick onboarding questionnaire so your workout split, exercise list, calorie estimate, and meal templates fit your body, equipment, and diet.
+                  </p>
+                </div>
+              </div>
+              <Link
+                href="/onboarding"
+                className="inline-flex h-9 items-center justify-center rounded-xl bg-[var(--accent)] px-4 text-xs font-semibold text-[var(--accent-foreground)] shrink-0"
+              >
+                Start Onboarding →
+              </Link>
+            </div>
+          )}
           {loading ? (
             <div className="space-y-4 py-8">
               <div className="flex items-center gap-3 text-[var(--text-secondary)]">
@@ -284,6 +333,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
         </div>
       </nav>
+
+      <AccountModal open={accountModalOpen} onClose={() => setAccountModalOpen(false)} />
     </div>
   );
 }

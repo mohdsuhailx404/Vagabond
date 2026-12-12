@@ -19,6 +19,25 @@ import {
   WorkoutSession,
 } from '@/types/fitness';
 import {
+  FitnessPlanVersion,
+  OnboardingAnswers,
+  PlanAdjustmentHistoryEntry,
+  UserFitnessProfile,
+  UserPlanPreferences,
+} from '@/engine/types';
+import {
+  EXAMPLE_ONBOARDING_ANSWERS,
+  generatePersonalizedPlan,
+  validateAndClassifyInputs,
+} from '@/engine/personalization';
+import {
+  catalogToAppExercises,
+  planToGoals,
+  planToMealTemplates,
+  planToUserProfile,
+  planToWorkoutDays,
+} from '@/engine/applyPlan';
+import {
   DEFAULT_USER_PROFILE,
   getTodayISO,
   INITIAL_BODY_MEASUREMENT,
@@ -30,6 +49,7 @@ import {
   SEED_USER_GOALS,
   SEED_WORKOUT_DAYS,
 } from '@/data/seed';
+import { EXAMPLE_ACCOUNT, getActiveAccountId } from './accounts';
 
 export interface SyncOutboxItem {
   id: string;
@@ -58,51 +78,85 @@ interface VagabondDB extends DBSchema {
   userGoals: { key: string; value: UserGoal };
   groceryPrices: { key: string; value: GroceryPriceEntry };
   syncOutbox: { key: string; value: SyncOutboxItem };
+  onboardingAnswers: { key: string; value: { id: string; data: OnboardingAnswers } };
+  fitnessProfiles: { key: string; value: UserFitnessProfile };
+  planVersions: { key: string; value: FitnessPlanVersion };
+  planPreferences: { key: string; value: UserPlanPreferences };
+  planAdjustmentHistory: { key: string; value: PlanAdjustmentHistoryEntry };
 }
 
-const DB_NAME = 'vagabond-fitness-db';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
+const dbCache = new Map<string, Promise<IDBPDatabase<VagabondDB>>>();
 
-let dbPromise: Promise<IDBPDatabase<VagabondDB>> | null = null;
+function getDbName(accountId: string): string {
+  const safeId = accountId.replace(/[^a-zA-Z0-9_-]/g, '_');
+  return safeId === EXAMPLE_ACCOUNT.id ? 'vagabond-fitness-db' : `vagabond-db-${safeId}`;
+}
 
-export function getDb(): Promise<IDBPDatabase<VagabondDB>> {
+export function getDb(accountId: string = getActiveAccountId()): Promise<IDBPDatabase<VagabondDB>> {
   if (typeof window === 'undefined') {
     return Promise.reject(new Error('IndexedDB is only available in the browser.'));
   }
-  if (!dbPromise) {
-    dbPromise = openDB<VagabondDB>(DB_NAME, DB_VERSION, {
+  const dbName = getDbName(accountId);
+  let p = dbCache.get(dbName);
+  if (!p) {
+    p = openDB<VagabondDB>(dbName, DB_VERSION, {
       upgrade(db) {
-        if (!db.objectStoreNames.contains('profile')) db.createObjectStore('profile', { keyPath: 'id' });
-        if (!db.objectStoreNames.contains('exercises')) db.createObjectStore('exercises', { keyPath: 'id' });
-        if (!db.objectStoreNames.contains('workoutDays')) db.createObjectStore('workoutDays', { keyPath: 'id' });
-        if (!db.objectStoreNames.contains('workoutSessions')) db.createObjectStore('workoutSessions', { keyPath: 'id' });
-        if (!db.objectStoreNames.contains('personalRecords')) db.createObjectStore('personalRecords', { keyPath: 'id' });
-        if (!db.objectStoreNames.contains('foods')) db.createObjectStore('foods', { keyPath: 'id' });
-        if (!db.objectStoreNames.contains('foodLogs')) db.createObjectStore('foodLogs', { keyPath: 'id' });
-        if (!db.objectStoreNames.contains('mealTemplates')) db.createObjectStore('mealTemplates', { keyPath: 'id' });
-        if (!db.objectStoreNames.contains('bodyMeasurements')) db.createObjectStore('bodyMeasurements', { keyPath: 'id' });
-        if (!db.objectStoreNames.contains('progressPhotos')) db.createObjectStore('progressPhotos', { keyPath: 'id' });
-        if (!db.objectStoreNames.contains('recoveryLogs')) db.createObjectStore('recoveryLogs', { keyPath: 'id' });
-        if (!db.objectStoreNames.contains('cardioLogs')) db.createObjectStore('cardioLogs', { keyPath: 'id' });
-        if (!db.objectStoreNames.contains('dailyHabits')) db.createObjectStore('dailyHabits', { keyPath: 'id' });
-        if (!db.objectStoreNames.contains('habitCompletions')) db.createObjectStore('habitCompletions', { keyPath: 'id' });
-        if (!db.objectStoreNames.contains('reminders')) db.createObjectStore('reminders', { keyPath: 'id' });
-        if (!db.objectStoreNames.contains('userGoals')) db.createObjectStore('userGoals', { keyPath: 'id' });
-        if (!db.objectStoreNames.contains('groceryPrices')) db.createObjectStore('groceryPrices', { keyPath: 'foodId' });
-        if (!db.objectStoreNames.contains('syncOutbox')) db.createObjectStore('syncOutbox', { keyPath: 'id' });
+        const stores: [StoreNames<VagabondDB>, string][] = [
+          ['profile', 'id'],
+          ['exercises', 'id'],
+          ['workoutDays', 'id'],
+          ['workoutSessions', 'id'],
+          ['personalRecords', 'id'],
+          ['foods', 'id'],
+          ['foodLogs', 'id'],
+          ['mealTemplates', 'id'],
+          ['bodyMeasurements', 'id'],
+          ['progressPhotos', 'id'],
+          ['recoveryLogs', 'id'],
+          ['cardioLogs', 'id'],
+          ['dailyHabits', 'id'],
+          ['habitCompletions', 'id'],
+          ['reminders', 'id'],
+          ['userGoals', 'id'],
+          ['groceryPrices', 'foodId'],
+          ['syncOutbox', 'id'],
+          ['onboardingAnswers', 'id'],
+          ['fitnessProfiles', 'userId'],
+          ['planVersions', 'id'],
+          ['planPreferences', 'userId'],
+          ['planAdjustmentHistory', 'id'],
+        ];
+        for (const [name, keyPath] of stores) {
+          if (!db.objectStoreNames.contains(name)) {
+            db.createObjectStore(name, { keyPath });
+          }
+        }
       },
     });
+    dbCache.set(dbName, p);
   }
-  return dbPromise;
+  return p;
 }
 
-export async function ensureSeeded(): Promise<void> {
-  const db = await getDb();
-  const existingProfile = await db.get('profile', DEFAULT_USER_PROFILE.id);
-  if (existingProfile) return;
+function mergeExercises(): Exercise[] {
+  const map = new Map<string, Exercise>();
+  for (const ex of catalogToAppExercises()) map.set(ex.id, ex);
+  for (const ex of SEED_EXERCISES) map.set(ex.id, ex);
+  return Array.from(map.values());
+}
+
+export async function ensureSeeded(
+  accountId: string = getActiveAccountId(),
+  accountDisplayName?: string
+): Promise<void> {
+  const db = await getDb(accountId);
+  const profiles = await db.getAll('profile');
+  if (profiles.length > 0) return;
 
   const today = getTodayISO();
   const nowIso = new Date().toISOString();
+  const isExampleFixture = accountId === EXAMPLE_ACCOUNT.id;
 
   const tx = db.transaction(
     [
@@ -116,18 +170,14 @@ export async function ensureSeeded(): Promise<void> {
       'reminders',
       'userGoals',
       'groceryPrices',
+      'onboardingAnswers',
+      'fitnessProfiles',
+      'planVersions',
     ],
     'readwrite'
   );
 
-  await tx.objectStore('profile').put({
-    ...DEFAULT_USER_PROFILE,
-    programmeStartDate: today,
-    createdAt: nowIso,
-    updatedAt: nowIso,
-  });
-  for (const ex of SEED_EXERCISES) await tx.objectStore('exercises').put(ex);
-  for (const wd of SEED_WORKOUT_DAYS) await tx.objectStore('workoutDays').put(wd);
+  for (const ex of mergeExercises()) await tx.objectStore('exercises').put(ex);
   for (const food of SEED_FOODS) {
     await tx.objectStore('foods').put(food);
     if (food.defaultUnitPriceInr !== undefined) {
@@ -138,15 +188,88 @@ export async function ensureSeeded(): Promise<void> {
       });
     }
   }
-  for (const tpl of SEED_MEAL_TEMPLATES) await tx.objectStore('mealTemplates').put(tpl);
-  await tx.objectStore('bodyMeasurements').put({
-    ...INITIAL_BODY_MEASUREMENT,
-    date: today,
-    createdAt: nowIso,
-  });
   for (const h of SEED_DAILY_HABITS) await tx.objectStore('dailyHabits').put(h);
   for (const r of SEED_REMINDERS) await tx.objectStore('reminders').put(r);
-  for (const g of SEED_USER_GOALS) await tx.objectStore('userGoals').put(g);
+
+  if (isExampleFixture) {
+    const { profile: fitnessProfile } = validateAndClassifyInputs(EXAMPLE_ONBOARDING_ANSWERS, accountId);
+    const plan = generatePersonalizedPlan(EXAMPLE_ONBOARDING_ANSWERS, {
+      userId: accountId,
+      versionNumber: 1,
+    });
+    const uiProfile = planToUserProfile(EXAMPLE_ONBOARDING_ANSWERS, plan, {
+      ...DEFAULT_USER_PROFILE,
+      id: accountId,
+      programmeStartDate: today,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    }, today);
+
+    await tx.objectStore('profile').put(uiProfile);
+    for (const wd of SEED_WORKOUT_DAYS) await tx.objectStore('workoutDays').put(wd);
+    for (const tpl of SEED_MEAL_TEMPLATES) await tx.objectStore('mealTemplates').put(tpl);
+    await tx.objectStore('bodyMeasurements').put({
+      ...INITIAL_BODY_MEASUREMENT,
+      date: today,
+      createdAt: nowIso,
+    });
+    for (const g of SEED_USER_GOALS) await tx.objectStore('userGoals').put(g);
+    await tx.objectStore('onboardingAnswers').put({ id: 'current', data: EXAMPLE_ONBOARDING_ANSWERS });
+    await tx.objectStore('fitnessProfiles').put(fitnessProfile);
+    await tx.objectStore('planVersions').put(plan);
+  } else {
+    // New user account: DO NOT hardcode the example user's routine, calorie targets, or diet!
+    const blankProfile: UserProfile = {
+      id: accountId,
+      name: accountDisplayName?.trim() || 'New Athlete',
+      age: 0,
+      ageNote: 'Not set',
+      sex: 'Other',
+      heightCm: 0,
+      startingWeightKg: 0,
+      startingWaistIn: 0,
+      experience: 'Beginner',
+      primaryGoal: 'Complete onboarding to personalize',
+      physiqueGoal: 'Not set yet',
+      trainingLocation: 'Not set yet',
+      trainingFrequencyDays: 0,
+      optionalSixthDay: 'Pending onboarding',
+      workoutDurationMin: 45,
+      workoutDurationMax: 60,
+      workoutTiming: 'Flexible',
+      sleepBaselineHours: 'Not set',
+      dietType: 'Not set',
+      foodBudget: 'Not set',
+      eggsPerDay: 'Not set',
+      chickenFrequency: 'Not set',
+      supplementsPreference: 'Not set',
+      physiquePriorities: [],
+      calorieTargetMin: 0,
+      calorieTargetMax: 0,
+      proteinTargetMin: 0,
+      proteinTargetMax: 0,
+      fatTargetMin: 0,
+      fatTargetMax: 0,
+      carbsTargetMin: 0,
+      carbsTargetMax: 0,
+      waterTargetLiters: 2.5,
+      sleepTargetHours: 7.5,
+      dailyWalkingTargetMin: 20,
+      programmeStartDate: today,
+      onboardingEnabled: false,
+      onboardingWeekOverride: null,
+      onboardingWeek1WeightPct: 75,
+      onboardingWeek1SetReduction: 1,
+      theme: 'dark',
+      supabaseSyncEnabled: true,
+      notificationsEnabled: false,
+      onboardingCompleted: false,
+      photoStorageConsent: false,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    await tx.objectStore('profile').put(blankProfile);
+  }
 
   await tx.done;
 }
@@ -170,11 +293,19 @@ export interface VagabondSnapshot {
   userGoals: UserGoal[];
   groceryPrices: GroceryPriceEntry[];
   pendingSyncCount: number;
+  onboardingAnswers: OnboardingAnswers | null;
+  fitnessProfile: UserFitnessProfile | null;
+  planVersions: FitnessPlanVersion[];
+  planPreferences: UserPlanPreferences | null;
+  planAdjustmentHistory: PlanAdjustmentHistoryEntry[];
 }
 
-export async function loadFullSnapshot(): Promise<VagabondSnapshot> {
-  await ensureSeeded();
-  const db = await getDb();
+export async function loadFullSnapshot(
+  accountId: string = getActiveAccountId(),
+  accountDisplayName?: string
+): Promise<VagabondSnapshot> {
+  await ensureSeeded(accountId, accountDisplayName);
+  const db = await getDb(accountId);
   const [
     profiles,
     exercises,
@@ -194,6 +325,11 @@ export async function loadFullSnapshot(): Promise<VagabondSnapshot> {
     userGoals,
     groceryPrices,
     outbox,
+    onboardingRecords,
+    fitnessProfiles,
+    planVersions,
+    planPreferences,
+    planAdjustmentHistory,
   ] = await Promise.all([
     db.getAll('profile'),
     db.getAll('exercises'),
@@ -213,15 +349,19 @@ export async function loadFullSnapshot(): Promise<VagabondSnapshot> {
     db.getAll('userGoals'),
     db.getAll('groceryPrices'),
     db.getAll('syncOutbox'),
+    db.getAll('onboardingAnswers'),
+    db.getAll('fitnessProfiles'),
+    db.getAll('planVersions'),
+    db.getAll('planPreferences'),
+    db.getAll('planAdjustmentHistory'),
   ]);
+
+  const order = { monday: 1, tuesday: 2, wednesday: 3, thursday: 4, friday: 5, saturday: 6, sunday: 7 };
 
   return {
     profile: profiles[0] ?? DEFAULT_USER_PROFILE,
     exercises,
-    workoutDays: workoutDays.sort((a, b) => {
-      const order = { monday: 1, tuesday: 2, wednesday: 3, thursday: 4, friday: 5, saturday: 6, sunday: 7 };
-      return order[a.dayOfWeek] - order[b.dayOfWeek];
-    }),
+    workoutDays: workoutDays.sort((a, b) => order[a.dayOfWeek] - order[b.dayOfWeek]),
     workoutSessions: workoutSessions.sort((a, b) => b.startedAt.localeCompare(a.startedAt)),
     personalRecords,
     foods,
@@ -229,7 +369,7 @@ export async function loadFullSnapshot(): Promise<VagabondSnapshot> {
     mealTemplates,
     bodyMeasurements: bodyMeasurements.sort((a, b) => a.date.localeCompare(b.date)),
     progressPhotos: progressPhotos.sort((a, b) => b.date.localeCompare(a.date)),
-    recoveryLogs: recoveryLogs.sort((a, b) => b.date.localeCompare(a.date)),
+    recoveryLogs: recoveryLogs.sort((a, b) => a.date.localeCompare(b.date)),
     cardioLogs: cardioLogs.sort((a, b) => b.loggedAt.localeCompare(a.loggedAt)),
     dailyHabits: dailyHabits.sort((a, b) => a.orderIndex - b.orderIndex),
     habitCompletions,
@@ -237,7 +377,74 @@ export async function loadFullSnapshot(): Promise<VagabondSnapshot> {
     userGoals,
     groceryPrices,
     pendingSyncCount: outbox.length,
+    onboardingAnswers: onboardingRecords[0]?.data ?? null,
+    fitnessProfile: fitnessProfiles[0] ?? null,
+    planVersions: planVersions.sort((a, b) => b.versionNumber - a.versionNumber),
+    planPreferences: planPreferences[0] ?? null,
+    planAdjustmentHistory: planAdjustmentHistory.sort((a, b) => b.timestamp.localeCompare(a.timestamp)),
   };
+}
+
+export async function applyGeneratedPlanToDb(params: {
+  accountId: string;
+  answers: OnboardingAnswers;
+  fitnessProfile: UserFitnessProfile;
+  newPlan: FitnessPlanVersion;
+  existingProfile?: UserProfile;
+  previousPlans?: FitnessPlanVersion[];
+  adjustmentEntry?: PlanAdjustmentHistoryEntry;
+}): Promise<void> {
+  const { accountId, answers, fitnessProfile, newPlan, existingProfile, previousPlans, adjustmentEntry } = params;
+  const db = await getDb(accountId);
+  const today = getTodayISO();
+
+  const uiProfile = planToUserProfile(answers, newPlan, existingProfile, today);
+  const workoutDays = planToWorkoutDays(newPlan);
+  const mealTemplates = planToMealTemplates(newPlan);
+  const goals = planToGoals(answers, newPlan);
+
+  await db.put('profile', uiProfile);
+  await db.put('onboardingAnswers', { id: 'current', data: answers });
+  await db.put('fitnessProfiles', fitnessProfile);
+
+  for (const old of previousPlans ?? []) {
+    await db.put('planVersions', { ...old, status: 'archived' });
+  }
+  await db.put('planVersions', { ...newPlan, status: 'active' });
+
+  if (adjustmentEntry) {
+    await db.put('planAdjustmentHistory', { ...adjustmentEntry, userApproved: true });
+  }
+
+  await db.clear('workoutDays');
+  for (const wd of workoutDays) {
+    await db.put('workoutDays', wd);
+  }
+
+  const existingTemplates = await db.getAll('mealTemplates');
+  for (const t of existingTemplates) {
+    if (t.isDefault) await db.delete('mealTemplates', t.id);
+  }
+  for (const mt of mealTemplates) {
+    await db.put('mealTemplates', mt);
+  }
+
+  const existingMeas = await db.getAll('bodyMeasurements');
+  if (existingMeas.length === 0 && answers.weightKg) {
+    await db.put('bodyMeasurements', {
+      id: `bm-initial-${Date.now()}`,
+      date: today,
+      weightKg: answers.weightKg,
+      waistIn: answers.waistIn ?? undefined,
+      notes: 'Initial onboarding baseline.',
+      createdAt: new Date().toISOString(),
+    });
+  }
+
+  const existingGoals = await db.getAll('userGoals');
+  if (existingGoals.length === 0) {
+    for (const g of goals) await db.put('userGoals', g);
+  }
 }
 
 export type StoreKey =
@@ -257,14 +464,20 @@ export type StoreKey =
   | 'habitCompletions'
   | 'reminders'
   | 'userGoals'
-  | 'groceryPrices';
+  | 'groceryPrices'
+  | 'onboardingAnswers'
+  | 'fitnessProfiles'
+  | 'planVersions'
+  | 'planPreferences'
+  | 'planAdjustmentHistory';
 
 export async function dbPut<K extends StoreKey>(
   store: K,
   value: VagabondDB[K]['value'],
-  queueSync = true
+  queueSync = true,
+  accountId: string = getActiveAccountId()
 ): Promise<void> {
-  const db = await getDb();
+  const db = await getDb(accountId);
   await db.put(store, value);
   if (queueSync) {
     await db.put('syncOutbox', {
@@ -280,9 +493,10 @@ export async function dbPut<K extends StoreKey>(
 export async function dbDelete<K extends StoreKey>(
   store: K,
   key: string,
-  queueSync = true
+  queueSync = true,
+  accountId: string = getActiveAccountId()
 ): Promise<void> {
-  const db = await getDb();
+  const db = await getDb(accountId);
   await db.delete(store, key);
   if (queueSync) {
     await db.put('syncOutbox', {
@@ -295,13 +509,13 @@ export async function dbDelete<K extends StoreKey>(
   }
 }
 
-export async function clearSyncOutbox(): Promise<void> {
-  const db = await getDb();
+export async function clearSyncOutbox(accountId: string = getActiveAccountId()): Promise<void> {
+  const db = await getDb(accountId);
   await db.clear('syncOutbox');
 }
 
-export async function resetAllDataToDefaults(): Promise<void> {
-  const db = await getDb();
+export async function resetAllDataToDefaults(accountId: string = getActiveAccountId()): Promise<void> {
+  const db = await getDb(accountId);
   const stores: StoreNames<VagabondDB>[] = [
     'profile',
     'exercises',
@@ -321,16 +535,30 @@ export async function resetAllDataToDefaults(): Promise<void> {
     'userGoals',
     'groceryPrices',
     'syncOutbox',
+    'onboardingAnswers',
+    'fitnessProfiles',
+    'planVersions',
+    'planPreferences',
+    'planAdjustmentHistory',
   ];
   for (const s of stores) {
     await db.clear(s);
   }
-  await ensureSeeded();
+  await ensureSeeded(accountId);
 }
 
-export async function importFullSnapshot(data: Partial<VagabondSnapshot>): Promise<void> {
-  const db = await getDb();
+export async function importFullSnapshot(
+  data: Partial<VagabondSnapshot>,
+  accountId: string = getActiveAccountId()
+): Promise<void> {
+  const db = await getDb(accountId);
   if (data.profile) await db.put('profile', data.profile);
+  if (data.onboardingAnswers) {
+    await db.put('onboardingAnswers', { id: 'current', data: data.onboardingAnswers });
+  }
+  if (data.fitnessProfile) await db.put('fitnessProfiles', data.fitnessProfile);
+  if (data.planPreferences) await db.put('planPreferences', data.planPreferences);
+
   const listPairs: [StoreKey, unknown[] | undefined][] = [
     ['exercises', data.exercises],
     ['workoutDays', data.workoutDays],
@@ -348,6 +576,8 @@ export async function importFullSnapshot(data: Partial<VagabondSnapshot>): Promi
     ['reminders', data.reminders],
     ['userGoals', data.userGoals],
     ['groceryPrices', data.groceryPrices],
+    ['planVersions', data.planVersions],
+    ['planAdjustmentHistory', data.planAdjustmentHistory],
   ];
   for (const [store, items] of listPairs) {
     if (Array.isArray(items)) {

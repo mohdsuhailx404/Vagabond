@@ -21,15 +21,16 @@ npm run dev
 
 Open `http://localhost:3000`. All initial profile data, workout split, foods, templates, habits, and starting measurements (67 kg, 32" waist, 163 cm) seed automatically into IndexedDB on first load.
 
-## Optional Supabase Cloud Persistence
+## Optional Supabase Cloud Sync & Google Sign-In
 
 1. Create a Supabase project.
-2. Run [`supabase/schema.sql`](./supabase/schema.sql) in the Supabase SQL Editor to create all relational tables, Row-Level Security policies, and the private `progress-photos` Storage bucket.
-3. Copy `.env.example` to `.env.local` and set:
+2. Run [`supabase/schema.sql`](./supabase/schema.sql) in the Supabase SQL Editor to create all relational tables, `user_sync_snapshots`, Row-Level Security policies (`auth.uid() = user_id`), and the private `progress-photos` Storage bucket.
+3. To enable **Google Sign-In**, enable the **Google** provider under **Supabase Dashboard → Authentication → Providers** and add your Vercel deployment URL (e.g. `https://vagabond-ebon.vercel.app`) to **Authentication → URL Configuration → Redirect URLs**.
+4. Copy `.env.example` to `.env.local` (and add to Vercel Project Environment Variables):
    - `NEXT_PUBLIC_SUPABASE_URL`
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 
-If these environment variables are not set, Vagabond operates completely locally using IndexedDB and queues mutations cleanly without blocking any feature.
+When configured, signing in with Google isolates each person's account and syncs workouts, meals, measurements, and personalized plans across all logged-in devices. When unconfigured, multi-profile switching still works locally with isolated IndexedDB databases per profile.
 
 ## PWA & Offline Use
 

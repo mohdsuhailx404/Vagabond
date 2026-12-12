@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import {
   Cloud,
   Download,
@@ -8,6 +9,7 @@ import {
   RefreshCw,
   RotateCcw,
   Save,
+  Sparkles,
   Sun,
   Upload,
 } from 'lucide-react';
@@ -84,11 +86,19 @@ export default function SettingsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Settings &amp; Data Control</h1>
-        <p className="text-sm text-[var(--text-secondary)]">
-          Preconfigured Vagabond profile · Editable targets · Theme · Offline sync &amp; export
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Settings &amp; Data Control</h1>
+          <p className="text-sm text-[var(--text-secondary)]">
+            Personalized profile · Editable targets · Theme · Offline &amp; Google cloud sync
+          </p>
+        </div>
+        <Link href="/onboarding">
+          <Button size="sm" variant="outline">
+            <Sparkles className="h-3.5 w-3.5" />
+            Edit Onboarding &amp; Plan
+          </Button>
+        </Link>
       </div>
 
       {/* Appearance & Sync */}
