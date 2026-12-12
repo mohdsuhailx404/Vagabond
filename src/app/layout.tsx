@@ -25,10 +25,6 @@ export const metadata: Metadata = {
   description:
     'Your personalized fitness & body recomposition companion — become along the way.',
   manifest: '/manifest.json',
-  icons: {
-    icon: '/icons/icon.svg',
-    apple: '/icons/icon.svg',
-  },
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',

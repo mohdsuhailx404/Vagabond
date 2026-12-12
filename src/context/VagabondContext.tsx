@@ -395,7 +395,7 @@ export function VagabondProvider({ children }: { children: React.ReactNode }) {
         ) {
           new Notification(`Vagabond Reminder: ${r.title}`, {
             body: 'Stay consistent with your daily routine.',
-            icon: '/icons/icon.svg',
+            icon: '/icons/icon-192.png',
           });
           const updated = { ...r, lastTriggeredDate: iso };
           setReminders((prev) => prev.map((x) => (x.id === r.id ? updated : x)));

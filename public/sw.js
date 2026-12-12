@@ -1,5 +1,5 @@
-const CACHE_NAME = 'vagabond-pwa-v2';
-const APP_SHELL = ['/', '/onboarding', '/workout', '/nutrition', '/progress', '/recovery', '/goals', '/settings', '/manifest.json', '/icons/icon.svg'];
+const CACHE_NAME = 'vagabond-pwa-v3';
+const APP_SHELL = ['/', '/onboarding', '/workout', '/nutrition', '/progress', '/recovery', '/goals', '/settings', '/manifest.json', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
