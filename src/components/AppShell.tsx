@@ -153,8 +153,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Mobile Top Bar */}
       <header className="lg:hidden sticky top-0 z-30 h-14 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur-md px-4 flex items-center justify-between">
         <Link href="/" className="flex items-center gap-2">
-          <div className="h-8 w-8 rounded-xl bg-[#15221a] border border-[#384833] flex items-center justify-center text-[#e5dcc5]">
-            <VagabondEmblem className="w-5 h-5" />
+          <div className="h-8 w-8 rounded-xl overflow-hidden border border-[#384833] bg-[#15221a]">
+            <VagabondEmblem className="w-full h-full rounded-none" />
           </div>
           <div className="flex items-baseline gap-1.5">
             <span className="font-display text-xl tracking-[0.12em] text-[var(--accent)] leading-none">
