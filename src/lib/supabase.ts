@@ -83,6 +83,14 @@ export async function signOutSupabase(): Promise<void> {
   await client.auth.signOut();
 }
 
+function formatCloudSyncError(message: string): string {
+  const lower = message.toLowerCase();
+  if (lower.includes('permission denied') || lower.includes('row-level security')) {
+    return `Cloud database permission error (${message}). Run the SQL permissions & RLS setup in supabase/schema.sql inside your Supabase SQL Editor, then retry.`;
+  }
+  return message;
+}
+
 export async function pushCloudSnapshot(
   userId: string,
   snapshot: VagabondSnapshot
@@ -92,16 +100,26 @@ export async function pushCloudSnapshot(
   try {
     const { data: authUser } = await client.auth.getUser();
     if (!authUser?.user) return { ok: false, message: 'Not authenticated.' };
-    await client.from('users').upsert({
-      id: userId,
-      email: authUser.user.email ?? null,
-    });
-    const { error } = await client.from('user_sync_snapshots').upsert({
-      user_id: userId,
-      snapshot,
-      updated_at: new Date().toISOString(),
-    });
-    if (error) return { ok: false, message: error.message };
+    const targetUserId = authUser.user.id || userId;
+    const { error: userError } = await client.from('users').upsert(
+      {
+        id: targetUserId,
+        email: authUser.user.email ?? null,
+      },
+      { onConflict: 'id' }
+    );
+    if (userError) {
+      return { ok: false, message: formatCloudSyncError(userError.message) };
+    }
+    const { error } = await client.from('user_sync_snapshots').upsert(
+      {
+        user_id: targetUserId,
+        snapshot,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'user_id' }
+    );
+    if (error) return { ok: false, message: formatCloudSyncError(error.message) };
     return { ok: true, message: 'Synced all workouts, meals, plans & progress to cloud.' };
   } catch (err) {
     return {

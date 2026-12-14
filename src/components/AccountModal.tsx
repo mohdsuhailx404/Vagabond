@@ -42,7 +42,8 @@ export function AccountModal({
   const [newProfileName, setNewProfileName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [statusMsg, setStatusMsg] = useState('');
+  const [statusState, setStatusState] = useState<{ ok: boolean; message: string } | null>(null);
+  const [syncing, setSyncing] = useState(false);
 
   const handleCreateProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -55,7 +56,7 @@ export function AccountModal({
 
   const handleGoogleSignIn = async () => {
     const res = await loginWithGoogle();
-    setStatusMsg(res.message);
+    setStatusState(res);
   };
 
   const handleEmailAuth = async (mode: 'signin' | 'signup') => {
@@ -64,7 +65,7 @@ export function AccountModal({
       mode === 'signin'
         ? await loginWithEmail(email.trim(), password)
         : await registerWithEmail(email.trim(), password);
-    setStatusMsg(res.message);
+    setStatusState(res);
   };
 
   return (
@@ -107,13 +108,19 @@ export function AccountModal({
               <Button
                 size="sm"
                 variant="secondary"
+                disabled={syncing}
                 onClick={async () => {
-                  const res = await syncNow();
-                  setStatusMsg(res.message);
+                  setSyncing(true);
+                  try {
+                    const res = await syncNow();
+                    setStatusState(res);
+                  } finally {
+                    setSyncing(false);
+                  }
                 }}
               >
-                <RefreshCw className="h-3.5 w-3.5" />
-                Sync Now to Cloud
+                <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
+                {syncing ? 'Syncing...' : 'Sync Now to Cloud'}
               </Button>
             </div>
           ) : (
@@ -165,7 +172,17 @@ export function AccountModal({
             </div>
           )}
 
-          {statusMsg && <p className="text-xs text-[var(--accent)]">{statusMsg}</p>}
+          {statusState && (
+            <p
+              className={`text-xs rounded-xl border px-3 py-2 ${
+                statusState.ok
+                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                  : 'border-rose-500/30 bg-rose-500/10 text-rose-300'
+              }`}
+            >
+              {statusState.message}
+            </p>
+          )}
         </div>
 
         {/* Multi-Profile Switcher */}

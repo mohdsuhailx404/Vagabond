@@ -341,37 +341,61 @@ alter table public.user_goals enable row level security;
 alter table public.reminders enable row level security;
 
 -- Owner policies
-create policy "Users manage own user record" on public.users for all using (auth.uid() = id);
-create policy "Users manage own profile" on public.user_profiles for all using (auth.uid() = id);
-create policy "Users read global or own exercises" on public.exercises for select using (user_id is null or auth.uid() = user_id);
-create policy "Users modify own exercises" on public.exercises for all using (auth.uid() = user_id);
-create policy "Users manage own workout plans" on public.workout_plans for all using (auth.uid() = user_id);
-create policy "Users manage own workout days" on public.workout_days for all using (auth.uid() = user_id);
-create policy "Users manage own workout exercises" on public.workout_exercises for all using (auth.uid() = user_id);
-create policy "Users manage own workout sessions" on public.workout_sessions for all using (auth.uid() = user_id);
-create policy "Users manage own workout sets" on public.workout_sets for all using (auth.uid() = user_id);
-create policy "Users manage own PRs" on public.personal_records for all using (auth.uid() = user_id);
-create policy "Users read global or own foods" on public.foods for select using (user_id is null or auth.uid() = user_id);
-create policy "Users modify own foods" on public.foods for all using (auth.uid() = user_id);
-create policy "Users manage own meals" on public.meals for all using (auth.uid() = user_id);
-create policy "Users manage own food logs" on public.food_logs for all using (auth.uid() = user_id);
-create policy "Users manage own measurements" on public.body_measurements for all using (auth.uid() = user_id);
-create policy "Users manage own progress photos" on public.progress_photos for all using (auth.uid() = user_id);
-create policy "Users manage own sleep logs" on public.sleep_logs for all using (auth.uid() = user_id);
-create policy "Users manage own water logs" on public.water_logs for all using (auth.uid() = user_id);
-create policy "Users manage own recovery logs" on public.recovery_logs for all using (auth.uid() = user_id);
-create policy "Users manage own cardio logs" on public.cardio_logs for all using (auth.uid() = user_id);
-create policy "Users manage own habits" on public.daily_habits for all using (auth.uid() = user_id);
-create policy "Users manage own goals" on public.user_goals for all using (auth.uid() = user_id);
-create policy "Users manage own reminders" on public.reminders for all using (auth.uid() = user_id);
+drop policy if exists "Users manage own user record" on public.users;
+create policy "Users manage own user record" on public.users for all to authenticated using (auth.uid() = id) with check (auth.uid() = id);
+drop policy if exists "Users manage own profile" on public.user_profiles;
+create policy "Users manage own profile" on public.user_profiles for all to authenticated using (auth.uid() = id) with check (auth.uid() = id);
+drop policy if exists "Users read global or own exercises" on public.exercises;
+create policy "Users read global or own exercises" on public.exercises for select to authenticated using (user_id is null or auth.uid() = user_id);
+drop policy if exists "Users modify own exercises" on public.exercises;
+create policy "Users modify own exercises" on public.exercises for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists "Users manage own workout plans" on public.workout_plans;
+create policy "Users manage own workout plans" on public.workout_plans for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists "Users manage own workout days" on public.workout_days;
+create policy "Users manage own workout days" on public.workout_days for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists "Users manage own workout exercises" on public.workout_exercises;
+create policy "Users manage own workout exercises" on public.workout_exercises for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists "Users manage own workout sessions" on public.workout_sessions;
+create policy "Users manage own workout sessions" on public.workout_sessions for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists "Users manage own workout sets" on public.workout_sets;
+create policy "Users manage own workout sets" on public.workout_sets for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists "Users manage own PRs" on public.personal_records;
+create policy "Users manage own PRs" on public.personal_records for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists "Users read global or own foods" on public.foods;
+create policy "Users read global or own foods" on public.foods for select to authenticated using (user_id is null or auth.uid() = user_id);
+drop policy if exists "Users modify own foods" on public.foods;
+create policy "Users modify own foods" on public.foods for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists "Users manage own meals" on public.meals;
+create policy "Users manage own meals" on public.meals for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists "Users manage own food logs" on public.food_logs;
+create policy "Users manage own food logs" on public.food_logs for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists "Users manage own measurements" on public.body_measurements;
+create policy "Users manage own measurements" on public.body_measurements for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists "Users manage own progress photos" on public.progress_photos;
+create policy "Users manage own progress photos" on public.progress_photos for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists "Users manage own sleep logs" on public.sleep_logs;
+create policy "Users manage own sleep logs" on public.sleep_logs for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists "Users manage own water logs" on public.water_logs;
+create policy "Users manage own water logs" on public.water_logs for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists "Users manage own recovery logs" on public.recovery_logs;
+create policy "Users manage own recovery logs" on public.recovery_logs for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists "Users manage own cardio logs" on public.cardio_logs;
+create policy "Users manage own cardio logs" on public.cardio_logs for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists "Users manage own habits" on public.daily_habits;
+create policy "Users manage own habits" on public.daily_habits for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists "Users manage own goals" on public.user_goals;
+create policy "Users manage own goals" on public.user_goals for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists "Users manage own reminders" on public.reminders;
+create policy "Users manage own reminders" on public.reminders for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
 -- Private Storage bucket for Progress Photographs
 insert into storage.buckets (id, name, public)
 values ('progress-photos', 'progress-photos', false)
 on conflict (id) do nothing;
 
+drop policy if exists "Users manage own progress photos storage" on storage.objects;
 create policy "Users manage own progress photos storage"
-on storage.objects for all
+on storage.objects for all to authenticated
 using (bucket_id = 'progress-photos' and auth.uid()::text = (storage.foldername(name))[1])
 with check (bucket_id = 'progress-photos' and auth.uid()::text = (storage.foldername(name))[1]);
 
@@ -467,9 +491,21 @@ alter table public.user_plan_preferences enable row level security;
 alter table public.plan_adjustment_history enable row level security;
 alter table public.user_sync_snapshots enable row level security;
 
-create policy "Users manage own fitness profile" on public.user_fitness_profiles for all using (auth.uid() = user_id);
-create policy "Users manage own onboarding answers" on public.onboarding_answers for all using (auth.uid() = user_id);
-create policy "Users manage own plan versions" on public.fitness_plan_versions for all using (auth.uid() = user_id);
-create policy "Users manage own plan preferences" on public.user_plan_preferences for all using (auth.uid() = user_id);
-create policy "Users manage own plan adjustment history" on public.plan_adjustment_history for all using (auth.uid() = user_id);
-create policy "Users manage own sync snapshots" on public.user_sync_snapshots for all using (auth.uid() = user_id);
+drop policy if exists "Users manage own fitness profile" on public.user_fitness_profiles;
+create policy "Users manage own fitness profile" on public.user_fitness_profiles for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists "Users manage own onboarding answers" on public.onboarding_answers;
+create policy "Users manage own onboarding answers" on public.onboarding_answers for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists "Users manage own plan versions" on public.fitness_plan_versions;
+create policy "Users manage own plan versions" on public.fitness_plan_versions for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists "Users manage own plan preferences" on public.user_plan_preferences;
+create policy "Users manage own plan preferences" on public.user_plan_preferences for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists "Users manage own plan adjustment history" on public.plan_adjustment_history;
+create policy "Users manage own plan adjustment history" on public.plan_adjustment_history for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists "Users manage own sync snapshots" on public.user_sync_snapshots;
+create policy "Users manage own sync snapshots" on public.user_sync_snapshots for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+-- Explicit role grants required when executing SQL in Supabase projects without default table grants
+grant usage on schema public to anon, authenticated, service_role;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant all on all tables in schema public to service_role;
+grant usage, select on all sequences in schema public to authenticated, service_role;
