@@ -357,9 +357,9 @@ export default function DashboardPage() {
   const dashboardHabits = dailyHabits.filter((h) => h.active).slice(0, 6);
 
   return (
-    <div className="space-y-6">
+    <div className="dashboard-scene space-y-6">
       {/* Header Greeting */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div className="dashboard-intro flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-bold tracking-tight">Command Centre</h1>
@@ -383,7 +383,7 @@ export default function DashboardPage() {
       </div>
 
       {/* F. Quick Actions Bar */}
-      <Card>
+      <Card className="dashboard-actions">
         <CardContent className="p-3 sm:p-4">
           <div className="flex flex-wrap gap-2">
             <Button size="sm" onClick={handleStartTodayWorkout}>
@@ -452,7 +452,7 @@ export default function DashboardPage() {
       {/* Main Grid: Today's Workout + Daily Nutrition */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* A. Today's Workout */}
-        <Card className="lg:col-span-7 flex flex-col justify-between">
+        <Card className="workout-hero lg:col-span-7 flex flex-col justify-between">
           <div>
             <CardHeader className="flex flex-row items-start justify-between gap-3">
               <div>
@@ -577,7 +577,7 @@ export default function DashboardPage() {
         </Card>
 
         {/* B. Daily Nutrition */}
-        <Card className="lg:col-span-5">
+        <Card className="dashboard-panel nutrition-panel lg:col-span-5">
           <CardHeader className="flex flex-row items-center justify-between">
             <div>
               <CardTitle className="flex items-center gap-2">

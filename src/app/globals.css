@@ -66,6 +66,93 @@ h1 {
   font-variant-numeric: tabular-nums;
 }
 
+/* Editorial motion treatment for the training dashboard. */
+.dashboard-scene {
+  position: relative;
+  isolation: isolate;
+}
+
+.dashboard-scene::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  width: min(70vw, 680px);
+  height: 420px;
+  top: -115px;
+  left: 25%;
+  background: radial-gradient(ellipse, rgba(111, 158, 107, 0.13), rgba(200, 174, 109, 0.045) 42%, transparent 72%);
+  filter: blur(20px);
+  animation: dashboard-aura 12s ease-in-out infinite alternate;
+}
+
+.dashboard-intro {
+  animation: dashboard-rise 650ms cubic-bezier(.2,.75,.25,1) both;
+}
+
+.dashboard-actions {
+  animation: dashboard-rise 700ms 80ms cubic-bezier(.2,.75,.25,1) both;
+}
+
+.workout-hero {
+  position: relative;
+  overflow: hidden;
+  background-image: radial-gradient(ellipse at 100% 0%, rgba(111, 158, 107, .16), transparent 47%), linear-gradient(135deg, rgba(200, 174, 109, .045), transparent 56%);
+  animation: dashboard-rise 750ms 140ms cubic-bezier(.2,.75,.25,1) both;
+  transition: transform 240ms ease, border-color 240ms ease, box-shadow 240ms ease;
+}
+
+.workout-hero::after {
+  content: "";
+  position: absolute;
+  width: 230px;
+  height: 230px;
+  right: -94px;
+  top: -122px;
+  border: 1px solid rgba(200, 174, 109, .16);
+  border-radius: 50%;
+  box-shadow: 0 0 0 22px rgba(200, 174, 109, .025), 0 0 0 46px rgba(200, 174, 109, .018);
+  pointer-events: none;
+  animation: orbit-drift 18s linear infinite;
+}
+
+.dashboard-panel {
+  animation: dashboard-rise 800ms 220ms cubic-bezier(.2,.75,.25,1) both;
+  transition: transform 220ms ease, border-color 220ms ease, box-shadow 220ms ease;
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .workout-hero:hover,
+  .dashboard-panel:hover {
+    transform: translateY(-3px);
+    border-color: var(--border-strong);
+    box-shadow: 0 16px 48px rgba(0, 0, 0, .16);
+  }
+}
+
+@keyframes dashboard-rise {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes dashboard-aura {
+  from { transform: translate3d(-4%, 0, 0) scale(.92); opacity: .65; }
+  to { transform: translate3d(5%, 16px, 0) scale(1.08); opacity: 1; }
+}
+
+@keyframes orbit-drift {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
+
 /* Subtle topographic contour motif from Vagabond brand elements */
 .bg-topo-strip {
   background-image:
