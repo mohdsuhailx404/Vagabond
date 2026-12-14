@@ -25,25 +25,21 @@ export function VagabondWordmark({
 }) {
   return (
     <div className={cn('flex items-center gap-2.5', className)}>
-      <div className="h-10 w-10 rounded-xl overflow-hidden border border-[#384833] shadow-sm shrink-0 bg-[#15221a]">
+      <div className="h-9 w-9 rounded-xl overflow-hidden border border-[var(--border-strong)] shadow-sm shrink-0 bg-[#121714]">
         <VagabondEmblem className="w-full h-full rounded-none" />
       </div>
       <div className="min-w-0">
         <div
           className={cn(
-            'font-display tracking-[0.14em] leading-none text-[var(--accent)] uppercase',
-            compact ? 'text-xl' : 'text-2xl'
+            'font-display font-bold tracking-[0.02em] leading-none text-[var(--text-primary)] uppercase',
+            compact ? 'text-lg' : 'text-[18px]'
           )}
         >
           VAGABOND
         </div>
         {showTagline && (
-          <div className="flex items-center gap-1 mt-1">
-            <span className="h-px w-2 bg-[var(--accent-gold)]/70 shrink-0" />
-            <span className="text-[8.5px] font-medium tracking-[0.13em] text-[var(--accent-gold)] uppercase whitespace-nowrap">
-              Become Along The Way
-            </span>
-            <span className="h-px w-2 bg-[var(--accent-gold)]/70 shrink-0" />
+          <div className="text-[8.5px] font-semibold tracking-[0.18em] text-[var(--text-muted)] uppercase whitespace-nowrap mt-1">
+            Become Along The Way
           </div>
         )}
       </div>

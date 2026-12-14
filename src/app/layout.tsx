@@ -1,17 +1,18 @@
 import type { Metadata, Viewport } from 'next';
-import { Bebas_Neue, Geist_Mono, Montserrat } from 'next/font/google';
+import { Bricolage_Grotesque, Geist_Mono, Inter } from 'next/font/google';
 import './globals.css';
 import { VagabondProvider } from '@/context/VagabondContext';
 import { AppShell } from '@/components/AppShell';
 
-const bebasNeue = Bebas_Neue({
-  weight: '400',
-  variable: '--font-bebas',
+const bricolage = Bricolage_Grotesque({
+  weight: ['500', '600', '700', '800'],
+  variable: '--font-bricolage',
   subsets: ['latin'],
 });
 
-const montserrat = Montserrat({
-  variable: '--font-montserrat',
+const inter = Inter({
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-inter',
   subsets: ['latin'],
 });
 
@@ -21,7 +22,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'VAGABOND — Train · Track · Transform',
+  title: 'VAGABOND — Field Log · Train · Track · Transform',
   description:
     'Your personalized fitness & body recomposition companion — become along the way.',
   manifest: '/manifest.json',
@@ -33,7 +34,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#15221a',
+  themeColor: '#0A0D0B',
   width: 'device-width',
   initialScale: 1,
 };
@@ -46,7 +47,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${bebasNeue.variable} ${montserrat.variable} ${geistMono.variable} dark h-full antialiased`}
+      className={`${bricolage.variable} ${inter.variable} ${geistMono.variable} dark h-full antialiased`}
       suppressHydrationWarning
     >
       <body className="min-h-full bg-[var(--bg-app)] text-[var(--text-primary)]">

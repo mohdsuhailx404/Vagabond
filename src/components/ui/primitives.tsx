@@ -18,22 +18,22 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant = 'primary', size = 'md', type = 'button', ...props }, ref) => {
     const variants: Record<NonNullable<ButtonProps['variant']>, string> = {
       primary:
-        'bg-[var(--accent)] text-[var(--accent-foreground)] hover:brightness-95 font-semibold shadow-sm',
+        'bg-[var(--accent)] text-[var(--accent-foreground)] hover:bg-[var(--accent-hover)] font-semibold shadow-sm',
       secondary:
-        'bg-[var(--bg-muted)] text-[var(--text-primary)] hover:bg-[var(--border-subtle)] font-medium',
+        'bg-[var(--bg-muted)] text-[var(--text-primary)] hover:bg-[#232B25] font-medium border border-[var(--border-subtle)]',
       outline:
-        'border border-[var(--border-strong)] bg-transparent text-[var(--text-primary)] hover:bg-[var(--bg-muted)] font-medium',
+        'border border-[var(--border-subtle)] bg-transparent text-[var(--text-primary)] hover:bg-[var(--bg-surface-elevated)] hover:border-[var(--border-strong)] font-medium',
       ghost:
-        'bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-muted)]',
+        'bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-elevated)]',
       danger:
         'bg-rose-500/15 text-rose-400 border border-rose-500/30 hover:bg-rose-500/25 font-medium',
     };
 
     const sizes: Record<NonNullable<ButtonProps['size']>, string> = {
-      sm: 'h-8 px-3 text-xs rounded-lg',
-      md: 'h-10 px-4 text-sm rounded-xl',
-      lg: 'h-12 px-5 text-base rounded-xl',
-      icon: 'h-9 w-9 rounded-xl flex items-center justify-center p-0',
+      sm: 'h-9 px-3.5 text-xs rounded-[10px]',
+      md: 'min-h-[42px] px-4 text-sm rounded-xl',
+      lg: 'min-h-[48px] px-5 text-base rounded-xl',
+      icon: 'h-9 w-9 rounded-[9px] border border-[var(--border-subtle)] flex items-center justify-center p-0',
     };
 
     return (
@@ -57,7 +57,7 @@ export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElemen
   return (
     <div
       className={cn(
-        'rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-sm',
+        'rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]',
         className
       )}
       {...props}
@@ -66,24 +66,27 @@ export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElemen
 }
 
 export function CardHeader({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('flex flex-col gap-1 p-4 sm:p-5 pb-2', className)} {...props} />;
+  return <div className={cn('flex flex-col gap-1 p-5 sm:p-5.5 pb-2', className)} {...props} />;
 }
 
 export function CardTitle({ className, ...props }: React.HTMLAttributes<HTMLHeadingElement>) {
   return (
     <h3
-      className={cn('text-base font-semibold tracking-tight text-[var(--text-primary)]', className)}
+      className={cn(
+        'font-display text-[17px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]',
+        className
+      )}
       {...props}
     />
   );
 }
 
 export function CardDescription({ className, ...props }: React.HTMLAttributes<HTMLParagraphElement>) {
-  return <p className={cn('text-xs text-[var(--text-secondary)]', className)} {...props} />;
+  return <p className={cn('text-xs text-[var(--text-muted)]', className)} {...props} />;
 }
 
 export function CardContent({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('p-4 sm:p-5 pt-2', className)} {...props} />;
+  return <div className={cn('p-5 sm:p-5.5 pt-2', className)} {...props} />;
 }
 
 export function Badge({
@@ -118,7 +121,7 @@ export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttribute
     <input
       ref={ref}
       className={cn(
-        'flex h-10 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/50 disabled:opacity-50',
+        'flex h-11 w-full rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)] focus:ring-3 focus:ring-[var(--accent)]/15 disabled:opacity-50',
         className
       )}
       {...props}
@@ -184,7 +187,7 @@ export function ProgressBar({
   return (
     <div
       className={cn(
-        'h-2 w-full overflow-hidden rounded-full bg-[var(--bg-muted)]',
+        'h-1.5 w-full overflow-hidden rounded-full bg-[#222B25]',
         className
       )}
     >

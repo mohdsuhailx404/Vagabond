@@ -1,15 +1,15 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
+  ArrowRight,
+  Camera,
   CheckCircle2,
   Circle,
-  Clock,
   Droplets,
-  Dumbbell,
-  Flame,
+  FileBarChart2,
   Footprints,
   Moon,
   Play,
@@ -20,8 +20,6 @@ import {
   TrendingDown,
   TrendingUp,
   Utensils,
-  FileBarChart2,
-  Camera,
 } from 'lucide-react';
 import { useVagabond } from '@/context/VagabondContext';
 import {
@@ -45,8 +43,10 @@ import {
   Modal,
   ProgressBar,
   Select,
+  cn,
 } from '@/components/ui/primitives';
 import { MealCategory } from '@/types/fitness';
+import { RecompTrajectoryChart } from '@/components/RecompTrajectoryChart';
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -56,8 +56,10 @@ export default function DashboardPage() {
     exercises,
     workoutDays,
     workoutSessions,
+    personalRecords,
     foodLogs,
     foods,
+    mealTemplates,
     bodyMeasurements,
     progressPhotos,
     recoveryLogs,
@@ -70,6 +72,7 @@ export default function DashboardPage() {
     upsertRecoveryLog,
     quickAddWater,
     logFoodEntry,
+    logMealTemplate,
     toggleHabitCompletion,
     groceryPrices,
   } = useVagabond();
@@ -80,6 +83,15 @@ export default function DashboardPage() {
   const [sleepModalOpen, setSleepModalOpen] = useState(false);
   const [mealModalOpen, setMealModalOpen] = useState(false);
   const [weeklyReportOpen, setWeeklyReportOpen] = useState(false);
+
+  // Toast feedback
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showToast = (msg: string) => {
+    setToastMsg(msg);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToastMsg(null), 3200);
+  };
 
   // Modal form states
   const latestMeasurement = bodyMeasurements[bodyMeasurements.length - 1];
@@ -92,6 +104,18 @@ export default function DashboardPage() {
   const [quickFoodQty, setQuickFoodQty] = useState('1');
   const [quickMealCat, setQuickMealCat] = useState<MealCategory>('Breakfast');
   const [formError, setFormError] = useState('');
+
+  // Trail Notes interactive recovery draft (avoids setState in useEffect)
+  const [trailDraft, setTrailDraft] = useState<{
+    sleepQuality?: number;
+    muscleSoreness?: number;
+    fatigueLevel?: number;
+    notes?: string;
+  }>({});
+  const effectiveSleepQuality = trailDraft.sleepQuality ?? todayRecovery?.sleepQuality ?? 4;
+  const effectiveSoreness = trailDraft.muscleSoreness ?? todayRecovery?.muscleSoreness ?? 2;
+  const effectiveFatigue = trailDraft.fatigueLevel ?? todayRecovery?.fatigueLevel ?? 2;
+  const effectiveNotes = trailDraft.notes ?? todayRecovery?.notes ?? '';
 
   const exerciseMap = useMemo(() => new Map(exercises.map((e) => [e.id, e])), [exercises]);
   const todayDow = useMemo(() => getDayOfWeekFromDate(new Date(`${todayISO}T00:00:00`)), [todayISO]);
@@ -120,10 +144,14 @@ export default function DashboardPage() {
     return todayWorkoutDay.exercises.reduce((sum, ex) => sum + Math.max(1, ex.prescribedSets - red), 0);
   }, [todayWorkoutDay, onboarding]);
 
-  // Daily Nutrition
+  // Daily Nutrition & logged meals for today
+  const todayFoodLogs = useMemo(
+    () => foodLogs.filter((f) => f.date === todayISO),
+    [foodLogs, todayISO]
+  );
+
   const todayNutrition = useMemo(() => {
-    const logs = foodLogs.filter((f) => f.date === todayISO);
-    return logs.reduce(
+    return todayFoodLogs.reduce(
       (acc, l) => ({
         calories: acc.calories + l.calories,
         protein: acc.protein + l.protein,
@@ -133,10 +161,11 @@ export default function DashboardPage() {
       }),
       { calories: 0, protein: 0, carbs: 0, fat: 0, count: 0 }
     );
-  }, [foodLogs, todayISO]);
+  }, [todayFoodLogs]);
 
   const waterToday = todayRecovery?.waterLiters ?? 0;
   const remainingCalories = Math.max(0, profile.calorieTargetMax - Math.round(todayNutrition.calories));
+  const remainingProtein = Math.max(0, profile.proteinTargetMin - Math.round(todayNutrition.protein));
 
   // Body Composition trends
   const currentWeight = latestMeasurement?.weightKg ?? profile.startingWeightKg;
@@ -151,19 +180,50 @@ export default function DashboardPage() {
   const waistDelta = Math.round((currentWaist - profile.startingWaistIn) * 10) / 10;
   const latestPhoto = progressPhotos[0] ?? null;
 
-  // Weekly overview
+  // Weekly overview & Weekly Split real completion breakdown
   const weekStats = useMemo(() => {
     const weekStart = getWeekStartISO(new Date(`${todayISO}T00:00:00`));
     const last7 = getLastNDaysISOs(7, new Date(`${todayISO}T00:00:00`));
     const compulsoryDows = new Set(workoutDays.filter((d) => d.isCompulsory).map((d) => d.dayOfWeek));
 
-    const thisWeekCompleted = workoutSessions.filter(
-      (s) => s.date >= weekStart && s.date <= todayISO && s.status === 'completed' && compulsoryDows.has(s.dayOfWeek)
+    const thisWeekSessions = workoutSessions.filter(
+      (s) => s.date >= weekStart && s.date <= todayISO
+    );
+    const thisWeekCompleted = thisWeekSessions.filter(
+      (s) => s.status === 'completed' && compulsoryDows.has(s.dayOfWeek)
     );
     const uniqueCompletedDays = new Set(thisWeekCompleted.map((s) => s.date)).size;
     const compulsoryCount = Math.max(1, compulsoryDows.size || profile.trainingFrequencyDays || 5);
     const remainingSessions = Math.max(0, compulsoryCount - uniqueCompletedDays);
     const adherencePct = Math.min(100, Math.round((uniqueCompletedDays / compulsoryCount) * 100));
+
+    // Per-day split progress for this week
+    const splitBreakdown = workoutDays
+      .filter((d) => !d.isRestDay)
+      .map((day) => {
+        const prescribedSets = day.exercises.reduce((sum, ex) => sum + ex.prescribedSets, 0);
+        const daySessions = thisWeekSessions.filter((s) => s.workoutDayId === day.id);
+        const completedSets = daySessions.reduce(
+          (sum, sess) =>
+            sum +
+            sess.exercises.reduce(
+              (esum, ex) => esum + ex.sets.filter((st) => st.completed).length,
+              0
+            ),
+          0
+        );
+        const isDone = daySessions.some((s) => s.status === 'completed');
+        return {
+          id: day.id,
+          dayLabel: day.dayOfWeek.slice(0, 3).toUpperCase(),
+          title: day.title,
+          isCompulsory: day.isCompulsory,
+          isActiveRecovery: day.isActiveRecovery,
+          prescribedSets,
+          completedSets,
+          isDone,
+        };
+      });
 
     // Average protein over logged days in last 7 days
     const proteinByDay = new Map<string, number>();
@@ -199,10 +259,11 @@ export default function DashboardPage() {
       avgProtein,
       avgSleep,
       weeklyWeightTrend,
+      splitBreakdown,
     };
   }, [todayISO, workoutDays, workoutSessions, foodLogs, recoveryLogs, bodyMeasurements, profile.trainingFrequencyDays]);
 
-  // Daily Habit Status (combines auto-computed status + manual check-offs)
+  // Daily Habit Status
   const manualCompletedIds = useMemo(
     () => new Set(habitCompletions.find((h) => h.date === todayISO)?.completedHabitIds ?? []),
     [habitCompletions, todayISO]
@@ -212,6 +273,35 @@ export default function DashboardPage() {
     () => cardioLogs.filter((c) => c.date === todayISO).reduce((s, c) => s + c.durationMinutes, 0),
     [cardioLogs, todayISO]
   );
+
+  // Readiness Score /100 computed transparently from real recovery, sleep & adherence logs
+  const readinessSummary = useMemo(() => {
+    const sleepHrs = todayRecovery?.sleepHours ?? weekStats.avgSleep ?? 6.5;
+    const sleepRatio = Math.min(1, sleepHrs / Math.max(6, profile.sleepTargetHours));
+    const qualityScore = ((todayRecovery?.sleepQuality ?? 3) / 5) * 25;
+    const freshnessScore = ((6 - (todayRecovery?.fatigueLevel ?? 2)) / 5) * 20;
+    const sorenessScore = ((6 - (todayRecovery?.muscleSoreness ?? 2)) / 5) * 15;
+    const hydrationScore = Math.min(1, waterToday / Math.max(1, profile.waterTargetLiters)) * 10;
+    const sleepPart = sleepRatio * 30;
+    const raw = Math.round(sleepPart + qualityScore + freshnessScore + sorenessScore + hydrationScore);
+    const score = Math.max(35, Math.min(100, raw));
+
+    let label = 'Green light';
+    let tone: 'lime' | 'ember' = 'lime';
+    if (score < 60) {
+      label = 'Recovery focus';
+      tone = 'ember';
+    } else if (score < 75) {
+      label = 'Steady pace';
+      tone = 'lime';
+    }
+    return {
+      score,
+      label,
+      tone,
+      hasTodayLog: Boolean(todayRecovery),
+    };
+  }, [todayRecovery, weekStats.avgSleep, profile.sleepTargetHours, profile.waterTargetLiters, waterToday]);
 
   const isHabitDone = (key?: string, id?: string) => {
     if (id && manualCompletedIds.has(id)) return true;
@@ -254,6 +344,19 @@ export default function DashboardPage() {
     [profile, exercises, workoutSessions, foodLogs, bodyMeasurements, recoveryLogs, todayISO]
   );
 
+  // Quick food chip candidates from real food DB & templates
+  const quickProteinFood = useMemo(
+    () =>
+      foods.find((f) => f.id === 'food-egg-whole') ??
+      foods.find((f) => f.category === 'Protein') ??
+      foods[0],
+    [foods]
+  );
+  const breakfastTemplate = useMemo(
+    () => mealTemplates.find((t) => t.mealCategory === 'Breakfast') ?? mealTemplates[0],
+    [mealTemplates]
+  );
+
   const handleStartTodayWorkout = async () => {
     if (activeSession) {
       router.push('/workout');
@@ -283,6 +386,7 @@ export default function DashboardPage() {
       createdAt: new Date().toISOString(),
     });
     setWeightModalOpen(false);
+    showToast(`Weight recorded: ${Math.round(w * 100) / 100} kg`);
   };
 
   const handleSaveWaist = async (e: React.FormEvent) => {
@@ -301,6 +405,7 @@ export default function DashboardPage() {
       createdAt: new Date().toISOString(),
     });
     setWaistModalOpen(false);
+    showToast(`Waist recorded: ${Math.round(waist * 10) / 10}"`);
   };
 
   const handleSaveSleep = async (e: React.FormEvent) => {
@@ -323,9 +428,34 @@ export default function DashboardPage() {
       readinessScore: Math.max(1, Math.min(5, Math.round((qual + (hrs >= 7 ? 5 : 3)) / 2))),
       waterLiters: todayRecovery?.waterLiters ?? 0,
       isRestDay: todayWorkoutDay?.isRestDay ?? false,
+      notes: todayRecovery?.notes,
       updatedAt: new Date().toISOString(),
     });
     setSleepModalOpen(false);
+    showToast(`Sleep saved: ${Math.round(hrs * 10) / 10}h`);
+  };
+
+  const handleSaveTrailCheckIn = async () => {
+    const computedReadiness = Math.max(
+      1,
+      Math.min(5, Math.round((effectiveSleepQuality + (6 - effectiveFatigue) + (6 - effectiveSoreness)) / 3))
+    );
+    await upsertRecoveryLog({
+      id: todayRecovery?.id ?? `rec-${todayISO}`,
+      date: todayISO,
+      sleepHours: todayRecovery?.sleepHours ?? weekStats.avgSleep ?? 7,
+      sleepQuality: effectiveSleepQuality,
+      muscleSoreness: effectiveSoreness,
+      fatigueLevel: effectiveFatigue,
+      stressLevel: todayRecovery?.stressLevel ?? 2,
+      readinessScore: computedReadiness,
+      waterLiters: todayRecovery?.waterLiters ?? 0,
+      isRestDay: todayWorkoutDay?.isRestDay ?? false,
+      notes: effectiveNotes.trim() || undefined,
+      updatedAt: new Date().toISOString(),
+    });
+    setTrailDraft({});
+    showToast('Daily recovery check-in saved');
   };
 
   const handleQuickLogMeal = async (e: React.FormEvent) => {
@@ -352,341 +482,734 @@ export default function DashboardPage() {
       estimatedCostInr: unitPrice !== undefined ? Math.round(unitPrice * qty * 10) / 10 : undefined,
     });
     setMealModalOpen(false);
+    showToast(`Added ${food.name} (+${Math.round(food.protein * qty)}g protein)`);
+  };
+
+  const handleQuickProteinChip = async () => {
+    if (!quickProteinFood) return;
+    const unitPrice =
+      groceryPrices.find((g) => g.foodId === quickProteinFood.id)?.priceInr ??
+      quickProteinFood.defaultUnitPriceInr;
+    await logFoodEntry({
+      date: todayISO,
+      mealCategory: 'Other',
+      foodId: quickProteinFood.id,
+      foodName: quickProteinFood.name,
+      quantity: 1,
+      servingLabel: quickProteinFood.servingLabel,
+      calories: quickProteinFood.calories,
+      protein: quickProteinFood.protein,
+      carbs: quickProteinFood.carbs,
+      fat: quickProteinFood.fat,
+      estimatedCostInr: unitPrice,
+    });
+    showToast(`Logged 1 × ${quickProteinFood.name} (+${quickProteinFood.protein}g P)`);
+  };
+
+  const handleRepeatBreakfastTemplate = async () => {
+    if (!breakfastTemplate) return;
+    await logMealTemplate(breakfastTemplate, todayISO);
+    showToast(`Logged template: ${breakfastTemplate.name}`);
   };
 
   const dashboardHabits = dailyHabits.filter((h) => h.active).slice(0, 6);
+  const briefingObservation =
+    onboarding?.detail ??
+    smartInsights[0]?.observation ??
+    'Consistent progressive overload with 1–3 RIR and food-based protein timing.';
 
   return (
-    <div className="dashboard-scene space-y-6">
-      {/* Header Greeting */}
-      <div className="dashboard-intro flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-bold tracking-tight">Command Centre</h1>
-            <Badge variant="accent">Week {prog.currentWeek} of 12</Badge>
-          </div>
-          <p className="text-sm text-[var(--text-secondary)] mt-0.5">
-            {new Date(`${todayISO}T00:00:00`).toLocaleDateString('en-IN', {
-              weekday: 'long',
-              day: 'numeric',
-              month: 'short',
-              year: 'numeric',
-            })}{' '}
-            · Gym window {profile.workoutTiming}
-          </p>
-        </div>
-        {onboarding && (
-          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2 text-xs text-emerald-300 max-w-md">
-            <span className="font-semibold">{onboarding.title}:</span> {onboarding.detail}
-          </div>
-        )}
-      </div>
+    <div className="dashboard-scene space-y-5">
+      {/* Row 1: Briefing Hero (8 cols) + Body Signals (4 cols) */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4.5">
+        {/* Briefing Hero + Today's Mission */}
+        <Card className="workout-hero xl:col-span-8 p-5 sm:p-6">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-stretch">
+            {/* Left Briefing Column */}
+            <div className="md:col-span-7 flex flex-col justify-between gap-5 min-w-0">
+              <div className="space-y-4">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <p className="micro">
+                    Today&apos;s briefing · Day {Math.min(84, prog.elapsedDays + 1)} of 84
+                  </p>
+                  {onboarding && (
+                    <span className="fl-pill fl-pill-lime">
+                      <span className="fl-dot" />
+                      {onboarding.title}
+                    </span>
+                  )}
+                </div>
 
-      {/* F. Quick Actions Bar */}
-      <Card className="dashboard-actions">
-        <CardContent className="p-3 sm:p-4">
-          <div className="flex flex-wrap gap-2">
-            <Button size="sm" onClick={handleStartTodayWorkout}>
-              <Play className="h-3.5 w-3.5" />
-              {activeSession ? 'Resume Workout' : 'Start Workout'}
-            </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => {
-                setFormError('');
-                setMealModalOpen(true);
-              }}
-            >
-              <Utensils className="h-3.5 w-3.5" />
-              Log a Meal
-            </Button>
-            <Button
-              size="sm"
-              variant="secondary"
+                {/* Readiness Score Display */}
+                <div className="flex items-end gap-5 flex-wrap">
+                  <div className="flex items-baseline gap-1.5 font-display font-bold leading-[0.84] tracking-[-0.05em]">
+                    <span className="text-[64px] sm:text-[82px] tabular-nums text-[var(--text-primary)]">
+                      {readinessSummary.score}
+                    </span>
+                    <span className="font-sans text-sm font-medium tracking-normal text-[var(--text-muted)]">
+                      /100
+                    </span>
+                  </div>
+                  <div className="space-y-2 pb-1 max-w-[36ch]">
+                    <span
+                      className={cn(
+                        'fl-pill',
+                        readinessSummary.tone === 'lime' ? 'fl-pill-lime' : ''
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          'fl-dot',
+                          readinessSummary.tone === 'ember' && 'fl-dot-ember'
+                        )}
+                      />
+                      {readinessSummary.label}
+                      {!readinessSummary.hasTodayLog && ' · baseline'}
+                    </span>
+                    <p className="text-[13.5px] leading-snug text-[var(--text-secondary)]">
+                      {briefingObservation}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* 3-Column Targets Strip with Hairline Dividers */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-0 border-t border-[var(--border-subtle)] pt-4">
+                <div className="sm:pr-4 space-y-0.5">
+                  <div className="text-[10px] font-semibold tracking-[0.13em] uppercase text-[var(--text-muted)]">
+                    Calorie window
+                  </div>
+                  <div className="text-base font-semibold tabular-nums">
+                    {profile.calorieTargetMin.toLocaleString()}–{profile.calorieTargetMax.toLocaleString()}
+                  </div>
+                  <div className="text-[11.5px] text-[var(--text-secondary)]">
+                    kcal · {remainingCalories} remaining
+                  </div>
+                </div>
+
+                <div className="sm:px-4 sm:border-l sm:border-[var(--border-subtle)] space-y-0.5">
+                  <div className="text-[10px] font-semibold tracking-[0.13em] uppercase text-[var(--text-muted)]">
+                    Protein target
+                  </div>
+                  <div className="text-base font-semibold tabular-nums">
+                    {profile.proteinTargetMin}–{profile.proteinTargetMax} g
+                  </div>
+                  <div className="text-[11.5px] text-[var(--text-secondary)] tabular-nums">
+                    {Math.round(todayNutrition.protein)} g logged today
+                  </div>
+                </div>
+
+                <div className="sm:pl-4 sm:border-l sm:border-[var(--border-subtle)] space-y-0.5">
+                  <div className="text-[10px] font-semibold tracking-[0.13em] uppercase text-[var(--text-muted)]">
+                    Today&apos;s mission
+                  </div>
+                  <div className="text-base font-semibold leading-snug">
+                    {todayWorkoutDay?.title ?? 'Unconfigured'}
+                  </div>
+                  <div className="text-[11.5px] text-[var(--text-secondary)] tabular-nums">
+                    {todayWorkoutDay?.exercises.length ?? 0} exercises · {todayWorkoutDay?.estimatedDurationMin ?? 65} min
+                  </div>
+                </div>
+              </div>
+
+              {/* Hero Actions */}
+              <div className="flex items-center gap-2.5 flex-wrap pt-1">
+                {todayWorkoutDay && todayWorkoutDay.exercises.length > 0 ? (
+                  <Button onClick={handleStartTodayWorkout}>
+                    <Play className="h-4 w-4 fill-current" />
+                    {activeSession
+                      ? 'Resume Session'
+                      : todaySession?.status === 'completed'
+                      ? 'Log / Review Session'
+                      : 'Start Workout'}
+                  </Button>
+                ) : (
+                  <Button onClick={() => router.push('/recovery')}>
+                    <Footprints className="h-4 w-4" />
+                    Log Active Recovery
+                  </Button>
+                )}
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setFormError('');
+                    setMealModalOpen(true);
+                  }}
+                >
+                  <Utensils className="h-4 w-4" />
+                  Log a Meal
+                </Button>
+                <Link
+                  href="/workout"
+                  className="inline-flex items-center gap-1.5 min-h-[42px] px-2 text-[13px] font-semibold text-[var(--text-secondary)] hover:text-[var(--accent)] transition-colors"
+                >
+                  View split <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+            </div>
+
+            {/* Right Mission Card Inside Hero */}
+            <aside className="md:col-span-5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] p-4.5 flex flex-col justify-between gap-3 min-w-0">
+              <div>
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <p className="micro">{todayWorkoutDay?.dayOfWeek.toUpperCase()} · MISSION</p>
+                    <span className="fl-pill shrink-0">
+                      {todaySession?.status === 'completed' ? (
+                        <>
+                          <span className="fl-dot" />
+                          Done
+                        </>
+                      ) : todaySession?.status === 'in_progress' ? (
+                        <>
+                          <span className="fl-dot fl-dot-ember" />
+                          Live
+                        </>
+                      ) : (
+                        profile.workoutTiming
+                      )}
+                    </span>
+                  </div>
+                  <h2 className="font-display text-xl sm:text-2xl font-bold tracking-[-0.02em] leading-tight">
+                    {todayWorkoutDay?.title ?? 'No Split Configured'}
+                  </h2>
+                </div>
+
+                <p className="text-xs text-[var(--text-secondary)] mt-1 tabular-nums">
+                  {todayWorkoutDay?.exercises.length ?? 0} exercises · {todayWorkoutDay?.estimatedDurationMin ?? 65} min · {todayPrescribedSets} prescribed sets
+                </p>
+
+                {todayWorkoutDay && todayWorkoutDay.exercises.length > 0 ? (
+                  <ul className="mt-3 divide-y divide-[var(--border-subtle)]">
+                    {todayWorkoutDay.exercises.slice(0, 5).map((wpe) => {
+                      const ex = exerciseMap.get(wpe.exerciseId);
+                      const adjustedSets = Math.max(
+                        1,
+                        wpe.prescribedSets - (onboarding?.setReduction ?? 0)
+                      );
+                      return (
+                        <li
+                          key={wpe.id}
+                          className="flex items-center justify-between gap-2.5 py-2 text-[12.5px]"
+                        >
+                          <span className="truncate font-medium text-[var(--text-primary)]">
+                            {ex?.name ?? wpe.exerciseId}
+                          </span>
+                          <span className="tabular-nums text-[var(--text-secondary)] whitespace-nowrap">
+                            {adjustedSets} × {wpe.repRangeMin}–{wpe.repRangeMax}
+                            {wpe.isTimeBased ? 's' : ''}
+                          </span>
+                        </li>
+                      );
+                    })}
+                    {todayWorkoutDay.exercises.length > 5 && (
+                      <li className="pt-2 text-[11px] text-[var(--text-muted)]">
+                        +{todayWorkoutDay.exercises.length - 5} more exercises in workout view
+                      </li>
+                    )}
+                  </ul>
+                ) : todayWorkoutDay ? (
+                  <div className="mt-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 text-xs space-y-1.5">
+                    <div className="font-semibold text-[var(--accent)]">
+                      {todayWorkoutDay.isRestDay ? 'Complete Rest Day' : 'Active Recovery Protocol'}
+                    </div>
+                    {todayWorkoutDay.cardioPrescription && (
+                      <p className="text-[var(--text-secondary)]">• {todayWorkoutDay.cardioPrescription}</p>
+                    )}
+                    {todayWorkoutDay.mobilityPrescription && (
+                      <p className="text-[var(--text-secondary)]">• {todayWorkoutDay.mobilityPrescription}</p>
+                    )}
+                  </div>
+                ) : (
+                  <div className="mt-3 rounded-lg border border-dashed border-[var(--border-strong)] p-3 text-xs space-y-2">
+                    <p className="text-[var(--text-secondary)]">
+                      Your personalized split hasn&apos;t been generated yet.
+                    </p>
+                    <Link href="/onboarding" className="text-[var(--accent)] font-semibold hover:underline inline-block">
+                      Open Onboarding →
+                    </Link>
+                  </div>
+                )}
+              </div>
+
+              <div className="pt-2 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
+                <span>
+                  {onboarding ? `Week ${onboarding.week} adaptation active` : '1–3 RIR · Double progression'}
+                </span>
+                {!todayWorkoutDay?.isCompulsory && (
+                  <span className="text-[var(--accent)] font-medium">Optional day</span>
+                )}
+              </div>
+            </aside>
+          </div>
+        </Card>
+
+        {/* Body Signals + Quick Log Actions */}
+        <Card className="dashboard-panel xl:col-span-4 p-5 sm:p-5.5 flex flex-col justify-between">
+          <div>
+            <div className="flex items-start justify-between gap-2 mb-2">
+              <h2 className="font-display text-[17px] font-semibold tracking-[-0.01em]">
+                Body signals
+              </h2>
+              <span className="micro">
+                {todayRecovery || waterToday > 0 || todayCardioMinutes > 0 ? 'Updated today' : 'Ready to log'}
+              </span>
+            </div>
+
+            <div className="divide-y divide-[var(--border-subtle)]">
+              <div className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1.5 py-2.5">
+                <span className="text-[13px] text-[var(--text-secondary)]">Sleep</span>
+                <span className="text-sm font-semibold tabular-nums">
+                  {todayRecovery?.sleepHours
+                    ? `${todayRecovery.sleepHours}h`
+                    : weekStats.avgSleep
+                    ? `${weekStats.avgSleep}h avg`
+                    : 'Not logged'}
+                </span>
+                <div className="col-span-2">
+                  <ProgressBar
+                    value={todayRecovery?.sleepHours ?? weekStats.avgSleep ?? 0}
+                    max={profile.sleepTargetHours}
+                  />
+                </div>
+                <span className="col-span-2 text-[10.5px] text-[var(--text-muted)]">
+                  Goal {profile.sleepTargetHours}h · baseline {profile.sleepBaselineHours}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1.5 py-2.5">
+                <span className="text-[13px] text-[var(--text-secondary)]">Water</span>
+                <span className="text-sm font-semibold tabular-nums">
+                  {waterToday.toFixed(2)} L
+                </span>
+                <div className="col-span-2">
+                  <ProgressBar value={waterToday} max={profile.waterTargetLiters} />
+                </div>
+                <span className="col-span-2 text-[10.5px] text-[var(--text-muted)]">
+                  Goal {profile.waterTargetLiters} L daily
+                </span>
+              </div>
+
+              <div className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1.5 py-2.5">
+                <span className="text-[13px] text-[var(--text-secondary)]">Walking / Cardio</span>
+                <span className="text-sm font-semibold tabular-nums">
+                  {todayCardioMinutes} min
+                </span>
+                <div className="col-span-2">
+                  <ProgressBar
+                    value={todayCardioMinutes}
+                    max={Math.max(10, profile.dailyWalkingTargetMin)}
+                  />
+                </div>
+                <span className="col-span-2 text-[10.5px] text-[var(--text-muted)]">
+                  Goal {profile.dailyWalkingTargetMin} min daily walk
+                </span>
+              </div>
+
+              <div className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1.5 py-2.5">
+                <span className="text-[13px] text-[var(--text-secondary)]">Weekly adherence</span>
+                <span className="text-sm font-semibold tabular-nums">
+                  {weekStats.completedGymSessions} / {weekStats.compulsoryCount} days
+                </span>
+                <div className="col-span-2">
+                  <ProgressBar value={weekStats.adherencePct} max={100} />
+                </div>
+                <span className="col-span-2 text-[10.5px] text-[var(--text-muted)]">
+                  {weekStats.remainingSessions} compulsory sessions left this week
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Quick Action Pills */}
+          <div className="flex flex-wrap gap-2 pt-3 border-t border-[var(--border-subtle)] mt-2">
+            <button
+              type="button"
+              className="fl-chip"
               onClick={() => {
                 setFormError('');
                 setWeightInput(String(currentWeight));
                 setWeightModalOpen(true);
               }}
             >
-              <Scale className="h-3.5 w-3.5" />
-              Record Weight
-            </Button>
-            <Button
-              size="sm"
-              variant="secondary"
+              <Scale className="h-3.5 w-3.5 text-[var(--accent)]" />
+              Weight
+            </button>
+            <button
+              type="button"
+              className="fl-chip"
               onClick={() => {
                 setFormError('');
                 setWaistInput(String(currentWaist));
                 setWaistModalOpen(true);
               }}
             >
-              <Ruler className="h-3.5 w-3.5" />
-              Record Waist
-            </Button>
-            <Button size="sm" variant="secondary" onClick={() => quickAddWater(0.25, todayISO)}>
-              <Droplets className="h-3.5 w-3.5 text-sky-400" />
-              +250 ml Water
-            </Button>
-            <Button
-              size="sm"
-              variant="secondary"
+              <Ruler className="h-3.5 w-3.5 text-[var(--accent)]" />
+              Waist
+            </button>
+            <button
+              type="button"
+              className="fl-chip"
+              onClick={async () => {
+                await quickAddWater(0.25, todayISO);
+                showToast('+250 ml water logged');
+              }}
+            >
+              <Droplets className="h-3.5 w-3.5 text-[var(--accent)]" />
+              +250 ml
+            </button>
+            <button
+              type="button"
+              className="fl-chip"
               onClick={() => {
                 setFormError('');
                 setSleepHoursInput(String(todayRecovery?.sleepHours ?? 7));
                 setSleepModalOpen(true);
               }}
             >
-              <Moon className="h-3.5 w-3.5 text-indigo-400" />
-              Record Sleep
-            </Button>
-            <Button size="sm" variant="outline" onClick={() => setWeeklyReportOpen(true)}>
-              <FileBarChart2 className="h-3.5 w-3.5" />
-              Weekly Report
-            </Button>
+              <Moon className="h-3.5 w-3.5 text-[var(--accent)]" />
+              Sleep
+            </button>
+            <button
+              type="button"
+              className="fl-chip"
+              onClick={() => setWeeklyReportOpen(true)}
+            >
+              <FileBarChart2 className="h-3.5 w-3.5 text-[var(--accent)]" />
+              Report
+            </button>
           </div>
-        </CardContent>
-      </Card>
-
-      {/* Main Grid: Today's Workout + Daily Nutrition */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* A. Today's Workout */}
-        <Card className="workout-hero lg:col-span-7 flex flex-col justify-between">
-          <div>
-            <CardHeader className="flex flex-row items-start justify-between gap-3">
-              <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <Badge variant={todayWorkoutDay?.isCompulsory ? 'accent' : 'outline'}>
-                    {todayWorkoutDay?.dayOfWeek.toUpperCase()}
-                  </Badge>
-                  {!todayWorkoutDay?.isCompulsory && (
-                    <Badge variant="emerald">Optional / Not Compulsory</Badge>
-                  )}
-                  {todaySession?.status === 'completed' ? (
-                    <Badge variant="emerald">Completed Today</Badge>
-                  ) : todaySession?.status === 'in_progress' ? (
-                    <Badge variant="warning">Session Active</Badge>
-                  ) : (
-                    <Badge variant="default">Scheduled</Badge>
-                  )}
-                </div>
-                <CardTitle className="text-xl mt-2">
-                  {todayWorkoutDay?.title ?? 'No Split Configured Yet'}
-                </CardTitle>
-                <CardDescription className="mt-0.5">
-                  {todayWorkoutDay?.focus ?? 'Complete onboarding to generate your individualized split.'}
-                </CardDescription>
-              </div>
-              <div className="text-right shrink-0">
-                <div className="text-xs text-[var(--text-secondary)] flex items-center justify-end gap-1">
-                  <Clock className="h-3.5 w-3.5" />
-                  <span>{todayWorkoutDay?.estimatedDurationMin ?? 65} min</span>
-                </div>
-                {todayPrescribedSets > 0 && (
-                  <div className="text-xs text-[var(--text-muted)] mt-1 tabular-nums">
-                    {todayPrescribedSets} total sets
-                  </div>
-                )}
-              </div>
-            </CardHeader>
-
-            <CardContent className="space-y-3">
-              <div className="flex flex-wrap gap-1.5">
-                {todayWorkoutDay?.targetMuscles.map((m) => (
-                  <span
-                    key={m}
-                    className="px-2 py-0.5 rounded-md bg-[var(--bg-muted)] text-[11px] text-[var(--text-secondary)]"
-                  >
-                    {m}
-                  </span>
-                ))}
-              </div>
-
-              {todayWorkoutDay && todayWorkoutDay.exercises.length > 0 ? (
-                <div className="divide-y divide-[var(--border-subtle)] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)]">
-                  {todayWorkoutDay.exercises.map((wpe) => {
-                    const ex = exerciseMap.get(wpe.exerciseId);
-                    const adjustedSets = Math.max(1, wpe.prescribedSets - (onboarding?.setReduction ?? 0));
-                    return (
-                      <div
-                        key={wpe.id}
-                        className="flex items-center justify-between px-3.5 py-2.5 text-sm"
-                      >
-                        <div className="min-w-0 pr-2">
-                          <div className="font-medium truncate">{ex?.name ?? wpe.exerciseId}</div>
-                          <div className="text-[11px] text-[var(--text-muted)]">
-                            {ex?.primaryMuscle} · Rest {wpe.restSeconds}s
-                          </div>
-                        </div>
-                        <div className="text-xs font-mono text-[var(--text-secondary)] shrink-0 tabular-nums">
-                          {adjustedSets} × {wpe.repRangeMin}–{wpe.repRangeMax}
-                          {wpe.isTimeBased ? 's' : ''}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : todayWorkoutDay ? (
-                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] p-4 text-sm space-y-2">
-                  <div className="font-medium text-emerald-400">
-                    {todayWorkoutDay.isRestDay ? 'Complete Rest Day' : 'Active Recovery Protocol'}
-                  </div>
-                  {todayWorkoutDay.cardioPrescription && (
-                    <p className="text-xs text-[var(--text-secondary)]">
-                      • Cardio: {todayWorkoutDay.cardioPrescription}
-                    </p>
-                  )}
-                  {todayWorkoutDay.mobilityPrescription && (
-                    <p className="text-xs text-[var(--text-secondary)]">
-                      • Mobility: {todayWorkoutDay.mobilityPrescription}
-                    </p>
-                  )}
-                </div>
-              ) : (
-                <div className="rounded-xl border border-dashed border-[var(--border-strong)] p-4 text-xs text-[var(--text-secondary)] space-y-2">
-                  <div>Your individualized training split has not been generated yet.</div>
-                  <Link href="/onboarding" className="inline-block text-[var(--accent)] font-semibold hover:underline">
-                    Open Personalized Onboarding →
-                  </Link>
-                </div>
-              )}
-            </CardContent>
-          </div>
-
-          <div className="px-4 sm:px-5 pb-4 sm:pb-5 pt-2 flex flex-wrap items-center gap-2.5">
-            {todayWorkoutDay && todayWorkoutDay.exercises.length > 0 ? (
-              <Button onClick={handleStartTodayWorkout} className="flex-1 sm:flex-none">
-                <Dumbbell className="h-4 w-4" />
-                {activeSession
-                  ? 'Resume Interactive Session'
-                  : todaySession?.status === 'completed'
-                  ? 'Log Another / Review'
-                  : 'Start Workout'}
-              </Button>
-            ) : (
-              <Button onClick={() => router.push('/recovery')} variant="primary">
-                <Footprints className="h-4 w-4" />
-                Log Active Recovery / Walk
-              </Button>
-            )}
-            <Link href="/workout" className="text-xs text-[var(--text-secondary)] hover:text-[var(--accent)] px-2 py-2">
-              Open Full Split & Planner →
-            </Link>
-          </div>
-        </Card>
-
-        {/* B. Daily Nutrition */}
-        <Card className="dashboard-panel nutrition-panel lg:col-span-5">
-          <CardHeader className="flex flex-row items-center justify-between">
-            <div>
-              <CardTitle className="flex items-center gap-2">
-                <Flame className="h-4 w-4 text-[var(--accent)]" />
-                Daily Nutrition
-              </CardTitle>
-              <CardDescription>
-                Target {profile.calorieTargetMin}–{profile.calorieTargetMax} kcal · Food-based
-              </CardDescription>
-            </div>
-            <Link href="/nutrition">
-              <Button size="sm" variant="outline">
-                <Plus className="h-3.5 w-3.5" />
-                Meals
-              </Button>
-            </Link>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid grid-cols-3 gap-2 rounded-xl bg-[var(--bg-surface-elevated)] border border-[var(--border-subtle)] p-3 text-center">
-              <div>
-                <div className="text-[11px] text-[var(--text-muted)]">Target</div>
-                <div className="text-sm font-bold tabular-nums">{profile.calorieTargetMax}</div>
-              </div>
-              <div>
-                <div className="text-[11px] text-[var(--text-muted)]">Consumed</div>
-                <div className="text-sm font-bold text-[var(--accent)] tabular-nums">
-                  {Math.round(todayNutrition.calories)}
-                </div>
-              </div>
-              <div>
-                <div className="text-[11px] text-[var(--text-muted)]">Remaining</div>
-                <div className="text-sm font-bold tabular-nums">{remainingCalories}</div>
-              </div>
-            </div>
-
-            <div className="space-y-3">
-              <div>
-                <div className="flex justify-between text-xs mb-1">
-                  <span className="font-medium">Calories</span>
-                  <span className="tabular-nums text-[var(--text-secondary)]">
-                    {Math.round(todayNutrition.calories)} / {profile.calorieTargetMin}–{profile.calorieTargetMax} kcal
-                  </span>
-                </div>
-                <ProgressBar value={todayNutrition.calories} max={profile.calorieTargetMax} />
-              </div>
-
-              <div>
-                <div className="flex justify-between text-xs mb-1">
-                  <span className="font-medium text-[var(--accent-emerald)]">Protein</span>
-                  <span className="tabular-nums text-[var(--text-secondary)]">
-                    {Math.round(todayNutrition.protein)}g / {profile.proteinTargetMin}–{profile.proteinTargetMax}g
-                  </span>
-                </div>
-                <ProgressBar
-                  value={todayNutrition.protein}
-                  max={profile.proteinTargetMin}
-                  indicatorClassName="bg-[var(--accent-emerald)]"
-                />
-              </div>
-
-              <div>
-                <div className="flex justify-between text-xs mb-1">
-                  <span className="font-medium text-[var(--accent-gold)]">Carbohydrates</span>
-                  <span className="tabular-nums text-[var(--text-secondary)]">
-                    {Math.round(todayNutrition.carbs)}g / {profile.carbsTargetMin}–{profile.carbsTargetMax}g
-                  </span>
-                </div>
-                <ProgressBar
-                  value={todayNutrition.carbs}
-                  max={profile.carbsTargetMax}
-                  indicatorClassName="bg-[var(--accent-gold)]"
-                />
-              </div>
-
-              <div>
-                <div className="flex justify-between text-xs mb-1">
-                  <span className="font-medium">Fats</span>
-                  <span className="tabular-nums text-[var(--text-secondary)]">
-                    {Math.round(todayNutrition.fat)}g / {profile.fatTargetMin}–{profile.fatTargetMax}g
-                  </span>
-                </div>
-                <ProgressBar
-                  value={todayNutrition.fat}
-                  max={profile.fatTargetMax}
-                  indicatorClassName="bg-[#9b8b6b]"
-                />
-              </div>
-
-              <div>
-                <div className="flex justify-between text-xs mb-1">
-                  <span className="font-medium text-[#7fb2a8]">Water Intake</span>
-                  <span className="tabular-nums text-[var(--text-secondary)]">
-                    {waterToday.toFixed(2)}L / {profile.waterTargetLiters}L
-                  </span>
-                </div>
-                <ProgressBar
-                  value={waterToday}
-                  max={profile.waterTargetLiters}
-                  indicatorClassName="bg-[#7fb2a8]"
-                />
-              </div>
-            </div>
-          </CardContent>
         </Card>
       </div>
 
-      {/* C. Body Composition + D. Daily Habits + E. Weekly Overview */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-        {/* C. Body Composition */}
+      {/* Row 2: Fuel Card (5 cols) + Recomp Trajectory SVG Chart (7 cols) */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4.5">
+        {/* Fuel Card — Protein First */}
+        <Card className="dashboard-panel xl:col-span-5 p-5 sm:p-5.5 flex flex-col justify-between">
+          <div>
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 className="font-display text-[17px] font-semibold tracking-[-0.01em]">
+                  Fuel
+                </h2>
+                <p className="text-xs text-[var(--text-muted)] mt-0.5">
+                  Protein first, affordable food-based nutrition
+                </p>
+              </div>
+              <span className="micro tabular-nums">{todayNutrition.count} logged</span>
+            </div>
+
+            <div className="flex items-baseline gap-2 flex-wrap mt-3">
+              <span className="font-display text-4xl font-bold tracking-[-0.03em] leading-none tabular-nums">
+                {Math.round(todayNutrition.protein)} g
+              </span>
+              <span className="text-[12.5px] text-[var(--text-secondary)] tabular-nums">
+                / {profile.proteinTargetMin}–{profile.proteinTargetMax} g target
+              </span>
+            </div>
+
+            <p
+              className={cn(
+                'text-xs mt-1.5 mb-2.5 font-medium',
+                remainingProtein === 0 ? 'text-[var(--accent)]' : 'text-[var(--text-secondary)]'
+              )}
+            >
+              {remainingProtein === 0
+                ? `Protein target met · ${Math.round(todayNutrition.protein - profile.proteinTargetMin)} g above floor`
+                : `${remainingProtein} g to daily protein floor`}
+            </p>
+            <ProgressBar value={todayNutrition.protein} max={profile.proteinTargetMin} />
+
+            <div className="flex justify-between gap-3 text-xs text-[var(--text-secondary)] mt-3.5 mb-1.5 tabular-nums">
+              <span>
+                {Math.round(todayNutrition.calories).toLocaleString()} / {profile.calorieTargetMin.toLocaleString()}–{profile.calorieTargetMax.toLocaleString()} kcal
+              </span>
+              <span className="text-[var(--text-muted)]">
+                {remainingCalories > 0 ? `${remainingCalories} kcal left` : 'Target reached'}
+              </span>
+            </div>
+            <ProgressBar value={todayNutrition.calories} max={profile.calorieTargetMax} />
+
+            <div className="grid grid-cols-2 gap-2.5 mt-3 text-[11.5px] text-[var(--text-secondary)] tabular-nums">
+              <div className="rounded-lg bg-[var(--bg-surface-elevated)] border border-[var(--border-subtle)] px-3 py-1.5 flex justify-between">
+                <span>Carbs</span>
+                <span className="font-semibold text-[var(--text-primary)]">
+                  {Math.round(todayNutrition.carbs)} / {profile.carbsTargetMin}–{profile.carbsTargetMax}g
+                </span>
+              </div>
+              <div className="rounded-lg bg-[var(--bg-surface-elevated)] border border-[var(--border-subtle)] px-3 py-1.5 flex justify-between">
+                <span>Fat</span>
+                <span className="font-semibold text-[var(--text-primary)]">
+                  {Math.round(todayNutrition.fat)} / {profile.fatTargetMin}–{profile.fatTargetMax}g
+                </span>
+              </div>
+            </div>
+
+            {/* Quick Fuel Chips */}
+            <div className="flex flex-wrap gap-2 mt-4">
+              {quickProteinFood && (
+                <button type="button" className="fl-chip" onClick={handleQuickProteinChip}>
+                  <Plus className="h-3.5 w-3.5 text-[var(--accent)]" />
+                  +1 {quickProteinFood.name} ({quickProteinFood.protein}g P)
+                </button>
+              )}
+              {breakfastTemplate && (
+                <button type="button" className="fl-chip" onClick={handleRepeatBreakfastTemplate}>
+                  {breakfastTemplate.name}
+                </button>
+              )}
+              <button
+                type="button"
+                className="fl-chip"
+                onClick={() => {
+                  setFormError('');
+                  setMealModalOpen(true);
+                }}
+              >
+                Log food
+              </button>
+            </div>
+
+            {/* Hairline Meals List or Dashed Empty State */}
+            {todayFoodLogs.length > 0 ? (
+              <ul className="mt-4 border-t border-[var(--border-subtle)] divide-y divide-[var(--border-subtle)]">
+                {todayFoodLogs.slice(-4).map((item) => (
+                  <li
+                    key={item.id}
+                    className="grid grid-cols-[78px_minmax(0,1fr)_auto] gap-2.5 items-center py-2.5"
+                  >
+                    <span className="text-[10.5px] tracking-[0.1em] uppercase text-[var(--text-muted)] truncate">
+                      {item.mealCategory.split(' ')[0]}
+                    </span>
+                    <span className="text-[13px] text-[var(--text-primary)] truncate">
+                      {item.foodName}
+                    </span>
+                    <span className="text-[11.5px] text-[var(--text-secondary)] tabular-nums whitespace-nowrap">
+                      {Math.round(item.protein)} g · {Math.round(item.calories)} kcal
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="mt-4 rounded-xl border border-dashed border-[var(--border-strong)] p-4 space-y-2.5 text-[13px] text-[var(--text-secondary)]">
+                <p>Nothing logged today yet. Log a meal or apply a template to move the protein bar.</p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setFormError('');
+                    setMealModalOpen(true);
+                  }}
+                >
+                  Add first food
+                </Button>
+              </div>
+            )}
+          </div>
+
+          <div className="pt-3 mt-2">
+            <Link
+              href="/nutrition"
+              className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[var(--text-secondary)] hover:text-[var(--accent)] transition-colors"
+            >
+              All meals &amp; food affordability <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        </Card>
+
+        {/* Recomp Trajectory SVG Chart Card */}
+        <Card className="dashboard-panel xl:col-span-7 p-5 sm:p-5.5">
+          <RecompTrajectoryChart
+            profile={profile}
+            bodyMeasurements={bodyMeasurements}
+            workoutSessions={workoutSessions}
+            personalRecords={personalRecords}
+            latestPhoto={latestPhoto}
+            todayISO={todayISO}
+          />
+        </Card>
+      </div>
+
+      {/* Row 3: Weekly Split Progress (8 cols) + Trail Notes Recovery Check-In (4 cols) */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4.5">
+        {/* Weekly Split Progress */}
+        <Card className="dashboard-panel xl:col-span-8 p-5 sm:p-5.5">
+          <div className="flex items-start justify-between gap-3 flex-wrap mb-3">
+            <div>
+              <h2 className="font-display text-[17px] font-semibold tracking-[-0.01em]">
+                Weekly split
+              </h2>
+              <p className="text-xs text-[var(--text-muted)] mt-0.5">
+                Completed working sets vs prescribed · this week
+              </p>
+            </div>
+            <span className="fl-pill fl-pill-lime tabular-nums">
+              <span className="fl-dot" />
+              {weekStats.adherencePct}% adherence
+            </span>
+          </div>
+
+          <div className="divide-y divide-[var(--border-subtle)]">
+            {weekStats.splitBreakdown.map((day) => {
+              const target = day.prescribedSets;
+              const pct =
+                target > 0
+                  ? Math.min(100, Math.round((day.completedSets / target) * 100))
+                  : day.isDone
+                  ? 100
+                  : 0;
+              const gap = Math.max(0, target - day.completedSets);
+              const statusText = day.isDone || (target > 0 && gap === 0)
+                ? 'Target met'
+                : !day.isCompulsory
+                ? 'Optional'
+                : day.completedSets > 0
+                ? `${gap} sets left`
+                : 'Scheduled';
+              const isMet = day.isDone || (target > 0 && gap === 0);
+
+              return (
+                <div
+                  key={day.id}
+                  className="grid grid-cols-[110px_minmax(0,1fr)_72px] sm:grid-cols-[160px_minmax(0,1fr)_76px_112px] gap-3 sm:gap-4 items-center py-3"
+                >
+                  <div className="min-w-0">
+                    <div className="text-[13px] font-medium truncate">{day.title}</div>
+                    <div className="text-[10.5px] text-[var(--text-muted)]">{day.dayLabel}</div>
+                  </div>
+                  <ProgressBar
+                    value={pct}
+                    max={100}
+                    indicatorClassName={
+                      !isMet && day.isCompulsory && day.completedSets === 0
+                        ? 'bg-[var(--accent-ember)]/80'
+                        : undefined
+                    }
+                  />
+                  <span className="text-[11.5px] text-[var(--text-secondary)] text-right tabular-nums whitespace-nowrap">
+                    {target > 0 ? `${day.completedSets} / ${target}` : day.isDone ? 'Done' : 'Recovery'}
+                  </span>
+                  <span
+                    className={cn(
+                      'col-span-3 sm:col-span-1 inline-flex items-center gap-1.5 text-[11px] font-semibold whitespace-nowrap',
+                      isMet
+                        ? 'text-[var(--accent)]'
+                        : day.isCompulsory && day.completedSets === 0
+                        ? 'text-[var(--accent-ember)]'
+                        : 'text-[var(--text-secondary)]'
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        'fl-dot',
+                        !isMet && day.isCompulsory && day.completedSets === 0 && 'fl-dot-ember'
+                      )}
+                    />
+                    {statusText}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+
+        {/* Trail Notes — Quick 1-5 Recovery Check-in */}
+        <Card className="dashboard-panel xl:col-span-4 p-5 sm:p-5.5 flex flex-col justify-between">
+          <div>
+            <div className="flex items-start justify-between gap-2 mb-3">
+              <h2 className="font-display text-[17px] font-semibold tracking-[-0.01em]">
+                Trail notes
+              </h2>
+              <Link
+                href="/recovery"
+                className="inline-flex items-center gap-1 text-[10.5px] font-semibold tracking-[0.1em] uppercase text-[var(--text-muted)] hover:text-[var(--accent)] transition-colors"
+              >
+                Full check-in <ArrowRight className="h-3 w-3" />
+              </Link>
+            </div>
+
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2 py-1">
+                <span className="text-[13px] text-[var(--text-secondary)]">Sleep quality</span>
+                <div className="flex gap-1.5" role="group" aria-label="Sleep quality 1 to 5">
+                  {[1, 2, 3, 4, 5].map((val) => (
+                    <button
+                      key={val}
+                      type="button"
+                      className="fl-scale-btn"
+                      aria-pressed={effectiveSleepQuality === val}
+                      onClick={() => setTrailDraft((d) => ({ ...d, sleepQuality: val }))}
+                    >
+                      {val}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 py-1">
+                <span className="text-[13px] text-[var(--text-secondary)]">Soreness</span>
+                <div className="flex gap-1.5" role="group" aria-label="Soreness 1 to 5">
+                  {[1, 2, 3, 4, 5].map((val) => (
+                    <button
+                      key={val}
+                      type="button"
+                      className="fl-scale-btn"
+                      aria-pressed={effectiveSoreness === val}
+                      onClick={() => setTrailDraft((d) => ({ ...d, muscleSoreness: val }))}
+                    >
+                      {val}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 py-1">
+                <span className="text-[13px] text-[var(--text-secondary)]">Fatigue</span>
+                <div className="flex gap-1.5" role="group" aria-label="Fatigue 1 to 5">
+                  {[1, 2, 3, 4, 5].map((val) => (
+                    <button
+                      key={val}
+                      type="button"
+                      className="fl-scale-btn"
+                      aria-pressed={effectiveFatigue === val}
+                      onClick={() => setTrailDraft((d) => ({ ...d, fatigueLevel: val }))}
+                    >
+                      {val}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-2.5 mt-4">
+              <Label htmlFor="trail-note-input" className="micro mb-1">
+                Daily note
+              </Label>
+              <Input
+                id="trail-note-input"
+                type="text"
+                maxLength={120}
+                placeholder="Shoulders felt strong, slight forearm pump"
+                value={effectiveNotes}
+                onChange={(e) => setTrailDraft((d) => ({ ...d, notes: e.target.value }))}
+              />
+              <Button variant="outline" className="w-full" onClick={handleSaveTrailCheckIn}>
+                Save check-in
+              </Button>
+            </div>
+          </div>
+
+          <p className="text-[11px] text-[var(--text-muted)] mt-3">
+            {todayRecovery
+              ? `Saved today · sleep ${todayRecovery.sleepQuality}/5 · soreness ${todayRecovery.muscleSoreness}/5 · fatigue ${todayRecovery.fatigueLevel}/5`
+              : 'Not logged yet today — scales are 1 (low) to 5 (high).'}
+          </p>
+        </Card>
+      </div>
+
+      {/* Row 4: Body Composition + Daily Habits + Smart Assistant */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4.5">
+        {/* Body Composition */}
         <Card>
           <CardHeader className="flex flex-row items-center justify-between">
             <div>
@@ -699,23 +1222,27 @@ export default function DashboardPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid grid-cols-2 gap-3">
-              <div className="rounded-xl bg-[var(--bg-surface-elevated)] border border-[var(--border-subtle)] p-3">
+              <div className="rounded-xl bg-[var(--bg-surface-elevated)] border border-[var(--border-subtle)] p-3.5">
                 <div className="text-[11px] text-[var(--text-muted)]">Weight</div>
-                <div className="text-xl font-bold tabular-nums mt-0.5">{currentWeight} kg</div>
+                <div className="font-display text-2xl font-bold tabular-nums mt-0.5">
+                  {currentWeight} kg
+                </div>
                 <div className="text-[11px] text-[var(--text-secondary)] mt-1 flex items-center gap-1">
                   <span>Start: {profile.startingWeightKg} kg</span>
-                  <span className={weightDelta <= 0 ? 'text-emerald-400' : 'text-amber-400'}>
+                  <span className={weightDelta <= 0 ? 'text-[var(--accent)]' : 'text-[var(--accent-ember)]'}>
                     ({weightDelta > 0 ? `+${weightDelta}` : weightDelta} kg)
                   </span>
                 </div>
               </div>
 
-              <div className="rounded-xl bg-[var(--bg-surface-elevated)] border border-[var(--border-subtle)] p-3">
+              <div className="rounded-xl bg-[var(--bg-surface-elevated)] border border-[var(--border-subtle)] p-3.5">
                 <div className="text-[11px] text-[var(--text-muted)]">Waist</div>
-                <div className="text-xl font-bold tabular-nums mt-0.5">{currentWaist}&quot;</div>
+                <div className="font-display text-2xl font-bold tabular-nums mt-0.5">
+                  {currentWaist}&quot;
+                </div>
                 <div className="text-[11px] text-[var(--text-secondary)] mt-1 flex items-center gap-1">
                   <span>Start: {profile.startingWaistIn}&quot;</span>
-                  <span className={waistDelta <= 0 ? 'text-emerald-400' : 'text-rose-400'}>
+                  <span className={waistDelta <= 0 ? 'text-[var(--accent)]' : 'text-rose-400'}>
                     ({waistDelta > 0 ? `+${waistDelta}` : waistDelta}&quot;)
                   </span>
                 </div>
@@ -755,7 +1282,7 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
 
-        {/* D. Daily Habits */}
+        {/* Daily Habits */}
         <Card>
           <CardHeader className="flex flex-row items-center justify-between">
             <div>
@@ -799,7 +1326,7 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
 
-        {/* E. Weekly Overview */}
+        {/* Weekly Overview Stats */}
         <Card>
           <CardHeader className="flex flex-row items-center justify-between">
             <div>
@@ -814,9 +1341,11 @@ export default function DashboardPage() {
             <div className="grid grid-cols-2 gap-2.5">
               <div className="rounded-xl bg-[var(--bg-surface-elevated)] border border-[var(--border-subtle)] p-3">
                 <div className="text-[11px] text-[var(--text-muted)]">Gym Sessions</div>
-                <div className="text-lg font-bold tabular-nums">
+                <div className="font-display text-xl font-bold tabular-nums">
                   {weekStats.completedGymSessions}{' '}
-                  <span className="text-xs font-normal text-[var(--text-muted)]">/ {weekStats.compulsoryCount}</span>
+                  <span className="font-sans text-xs font-normal text-[var(--text-muted)]">
+                    / {weekStats.compulsoryCount}
+                  </span>
                 </div>
                 <div className="text-[11px] text-[var(--text-secondary)]">
                   {weekStats.remainingSessions} remaining
@@ -825,7 +1354,9 @@ export default function DashboardPage() {
 
               <div className="rounded-xl bg-[var(--bg-surface-elevated)] border border-[var(--border-subtle)] p-3">
                 <div className="text-[11px] text-[var(--text-muted)]">Avg Daily Protein</div>
-                <div className="text-lg font-bold tabular-nums">{weekStats.avgProtein}g</div>
+                <div className="font-display text-xl font-bold tabular-nums">
+                  {weekStats.avgProtein}g
+                </div>
                 <div className="text-[11px] text-[var(--text-secondary)]">
                   Target {profile.proteinTargetMin}–{profile.proteinTargetMax}g
                 </div>
@@ -833,7 +1364,7 @@ export default function DashboardPage() {
 
               <div className="rounded-xl bg-[var(--bg-surface-elevated)] border border-[var(--border-subtle)] p-3">
                 <div className="text-[11px] text-[var(--text-muted)]">Avg Sleep (7d)</div>
-                <div className="text-lg font-bold tabular-nums">
+                <div className="font-display text-xl font-bold tabular-nums">
                   {weekStats.avgSleep !== null ? `${weekStats.avgSleep}h` : '—'}
                 </div>
                 <div className="text-[11px] text-[var(--text-secondary)]">
@@ -843,13 +1374,13 @@ export default function DashboardPage() {
 
               <div className="rounded-xl bg-[var(--bg-surface-elevated)] border border-[var(--border-subtle)] p-3">
                 <div className="text-[11px] text-[var(--text-muted)]">Weekly Weight Trend</div>
-                <div className="text-lg font-bold tabular-nums flex items-center gap-1">
+                <div className="font-display text-xl font-bold tabular-nums flex items-center gap-1">
                   {weekStats.weeklyWeightTrend !== null ? (
                     <>
                       {weekStats.weeklyWeightTrend <= 0 ? (
-                        <TrendingDown className="h-4 w-4 text-emerald-400" />
+                        <TrendingDown className="h-4 w-4 text-[var(--accent)]" />
                       ) : (
-                        <TrendingUp className="h-4 w-4 text-amber-400" />
+                        <TrendingUp className="h-4 w-4 text-[var(--accent-ember)]" />
                       )}
                       {weekStats.weeklyWeightTrend > 0
                         ? `+${weekStats.weeklyWeightTrend}`
@@ -1009,7 +1540,7 @@ export default function DashboardPage() {
               <option value="2">2 — Broken / Restless</option>
               <option value="3">3 — Fair</option>
               <option value="4">4 — Good</option>
-              <option value="5">5 — Deep & Restorative</option>
+              <option value="5">5 — Deep &amp; Restorative</option>
             </Select>
           </div>
           {formError && <p className="text-xs text-rose-400">{formError}</p>}
@@ -1096,7 +1627,9 @@ export default function DashboardPage() {
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div className="rounded-xl bg-[var(--bg-surface-elevated)] border border-[var(--border-subtle)] p-3">
               <div className="text-[11px] text-[var(--text-muted)]">Compulsory Sessions</div>
-              <div className="text-lg font-bold">{weekStats.completedGymSessions} / 5</div>
+              <div className="text-lg font-bold">
+                {weekStats.completedGymSessions} / {weekStats.compulsoryCount}
+              </div>
             </div>
             <div className="rounded-xl bg-[var(--bg-surface-elevated)] border border-[var(--border-subtle)] p-3">
               <div className="text-[11px] text-[var(--text-muted)]">Avg Protein</div>
@@ -1131,6 +1664,17 @@ export default function DashboardPage() {
           </div>
         </div>
       </Modal>
+
+      {/* Subtle Toast Banner */}
+      {toastMsg && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed left-1/2 bottom-20 lg:bottom-6 -translate-x-1/2 z-50 rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-muted)] px-4 py-2.5 text-xs font-medium text-[var(--text-primary)] shadow-2xl"
+        >
+          {toastMsg}
+        </div>
+      )}
     </div>
   );
 }

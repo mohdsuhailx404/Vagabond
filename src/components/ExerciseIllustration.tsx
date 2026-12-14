@@ -12,9 +12,9 @@ export function ExerciseIllustration({
   muscle: MuscleGroup;
   className?: string;
 }) {
-  const accent = '#e5dcc5';
-  const body = '#7c8477';
-  const equip = '#c8ae6d';
+  const accent = '#C7F163';
+  const body = '#7C8A7F';
+  const equip = '#F1EFE7';
 
   const renderGlyph = () => {
     switch (illustrationKey) {

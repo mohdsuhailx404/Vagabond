@@ -2,46 +2,54 @@
 
 :root,
 .dark {
-  /* Vagabond Brand Palette: Charcoal, Forest Green, Olive Green, Cream Beige, Gold Accent */
-  --bg-app: #0c0f0d;
-  --bg-surface: #121a14;
-  --bg-surface-elevated: #172219;
-  --bg-forest: #15221a;
-  --bg-olive: #2c3a29;
-  --bg-muted: #1e2a21;
-  --border-subtle: #253328;
-  --border-strong: #384833;
-  --text-primary: #f2ede1;
-  --text-secondary: #b1b5a8;
-  --text-muted: #7c8477;
-  --accent: #e5dcc5;
-  --accent-gold: #c8ae6d;
-  --accent-emerald: #6f9e6b;
-  --accent-foreground: #111813;
+  /* Vagabond Field Log Palette */
+  --bg-app: #0A0D0B;
+  --bg-rail: #0C100D;
+  --bg-surface: #121714;
+  --bg-surface-elevated: #171D19;
+  --bg-forest: #121714;
+  --bg-olive: #28322B;
+  --bg-muted: #1C231E;
+  --border-subtle: #28322B;
+  --border-strong: #3A463D;
+  --text-primary: #F1EFE7;
+  --text-secondary: #A3AFA4;
+  --text-muted: #7C8A7F;
+  --accent: #C7F163;
+  --accent-hover: #D6FF7F;
+  --accent-foreground: #0A0D0B;
+  --accent-ember: #FF8F5E;
+  --accent-gold: #D9B76E;
+  --accent-emerald: #6FD97E;
+  --r-card: 16px;
+  --r-ctl: 10px;
 }
 
 .light {
-  /* Light Cream Beige & Forest Green Theme */
-  --bg-app: #f4efe2;
-  --bg-surface: #faf7ef;
-  --bg-surface-elevated: #efe8d5;
-  --bg-forest: #15221a;
-  --bg-olive: #46593f;
-  --bg-muted: #e6dec9;
-  --border-subtle: #dcd2ba;
-  --border-strong: #bfb293;
-  --text-primary: #151e17;
-  --text-secondary: #424f44;
-  --text-muted: #677469;
-  --accent: #15221a;
-  --accent-gold: #9e7f3a;
-  --accent-emerald: #2e6b46;
-  --accent-foreground: #f4efe2;
+  /* Light Field Paper & Forest Theme */
+  --bg-app: #F4F2EA;
+  --bg-rail: #EBE8DE;
+  --bg-surface: #FCFBF7;
+  --bg-surface-elevated: #F1EFE6;
+  --bg-forest: #162119;
+  --bg-olive: #44573E;
+  --bg-muted: #E6E3D7;
+  --border-subtle: #DAD6C7;
+  --border-strong: #BEB8A4;
+  --text-primary: #141B15;
+  --text-secondary: #435045;
+  --text-muted: #69766B;
+  --accent: #3C6E1F;
+  --accent-hover: #325D19;
+  --accent-foreground: #FAFDF5;
+  --accent-ember: #C95B2B;
+  --accent-gold: #9A7730;
+  --accent-emerald: #2E6B46;
 }
 
 @theme inline {
-  --font-sans: var(--font-montserrat), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-bebas), var(--font-montserrat), sans-serif;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-bricolage), var(--font-inter), sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
 }
 
@@ -53,20 +61,180 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+::selection {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+*:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .font-display {
   font-family: var(--font-display);
 }
 
-h1 {
+h1,
+h2 {
   font-family: var(--font-display);
-  letter-spacing: 0.04em;
+  letter-spacing: -0.02em;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
-/* Editorial motion treatment for the training dashboard. */
+@layer components {
+.micro {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+/* Field Log pills, chips, deltas & scales */
+.fl-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 27px;
+  padding: 0 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.fl-pill-lime {
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  color: var(--accent);
+}
+
+.fl-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: none;
+}
+
+.fl-dot-ember {
+  background: var(--accent-ember);
+}
+
+.fl-delta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 7px;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.fl-delta-good {
+  color: var(--accent);
+}
+
+.fl-delta-ember {
+  color: var(--accent-ember);
+}
+
+.fl-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 99px;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 180ms cubic-bezier(.2,.7,.3,1), border-color 180ms cubic-bezier(.2,.7,.3,1);
+}
+
+.fl-chip:hover {
+  background: var(--bg-surface-elevated);
+  border-color: var(--border-strong);
+}
+
+.fl-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+}
+
+.fl-seg-btn {
+  height: 30px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 180ms ease, color 180ms ease;
+}
+
+.fl-seg-btn:hover {
+  color: var(--text-primary);
+}
+
+.fl-seg-btn[aria-pressed="true"] {
+  background: var(--bg-surface-elevated);
+  color: var(--text-primary);
+}
+
+.fl-scale-btn {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background 180ms ease, color 180ms ease, border-color 180ms ease;
+}
+
+.fl-scale-btn:hover {
+  background: var(--bg-surface-elevated);
+  color: var(--text-primary);
+}
+
+.fl-scale-btn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-foreground);
+}
+
+@media (max-width: 980px) {
+  .fl-chip { min-height: 44px; }
+  .fl-seg-btn { height: 40px; }
+  .fl-scale-btn { width: 40px; height: 40px; }
+}
+}
+
+/* Editorial motion treatment for the training dashboard */
 .dashboard-scene {
   position: relative;
   isolation: isolate;
@@ -81,25 +249,27 @@ h1 {
   height: 420px;
   top: -115px;
   left: 25%;
-  background: radial-gradient(ellipse, rgba(111, 158, 107, 0.13), rgba(200, 174, 109, 0.045) 42%, transparent 72%);
-  filter: blur(20px);
+  background: radial-gradient(ellipse, rgba(199, 241, 99, 0.08), rgba(255, 143, 94, 0.035) 45%, transparent 72%);
+  filter: blur(22px);
   animation: dashboard-aura 12s ease-in-out infinite alternate;
 }
 
 .dashboard-intro {
-  animation: dashboard-rise 650ms cubic-bezier(.2,.75,.25,1) both;
+  animation: dashboard-rise 600ms cubic-bezier(.2,.75,.25,1) both;
 }
 
 .dashboard-actions {
-  animation: dashboard-rise 700ms 80ms cubic-bezier(.2,.75,.25,1) both;
+  animation: dashboard-rise 650ms 70ms cubic-bezier(.2,.75,.25,1) both;
 }
 
 .workout-hero {
   position: relative;
   overflow: hidden;
-  background-image: radial-gradient(ellipse at 100% 0%, rgba(111, 158, 107, .16), transparent 47%), linear-gradient(135deg, rgba(200, 174, 109, .045), transparent 56%);
-  animation: dashboard-rise 750ms 140ms cubic-bezier(.2,.75,.25,1) both;
-  transition: transform 240ms ease, border-color 240ms ease, box-shadow 240ms ease;
+  background-image:
+    radial-gradient(ellipse at 100% 0%, rgba(199, 241, 99, 0.09), transparent 48%),
+    linear-gradient(135deg, rgba(255, 143, 94, 0.03), transparent 56%);
+  animation: dashboard-rise 700ms 120ms cubic-bezier(.2,.75,.25,1) both;
+  transition: transform 220ms ease, border-color 220ms ease, box-shadow 220ms ease;
 }
 
 .workout-hero::after {
@@ -109,29 +279,29 @@ h1 {
   height: 230px;
   right: -94px;
   top: -122px;
-  border: 1px solid rgba(200, 174, 109, .16);
+  border: 1px solid rgba(199, 241, 99, 0.14);
   border-radius: 50%;
-  box-shadow: 0 0 0 22px rgba(200, 174, 109, .025), 0 0 0 46px rgba(200, 174, 109, .018);
+  box-shadow: 0 0 0 22px rgba(199, 241, 99, 0.025), 0 0 0 46px rgba(199, 241, 99, 0.015);
   pointer-events: none;
   animation: orbit-drift 18s linear infinite;
 }
 
 .dashboard-panel {
-  animation: dashboard-rise 800ms 220ms cubic-bezier(.2,.75,.25,1) both;
+  animation: dashboard-rise 750ms 180ms cubic-bezier(.2,.75,.25,1) both;
   transition: transform 220ms ease, border-color 220ms ease, box-shadow 220ms ease;
 }
 
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .workout-hero:hover,
   .dashboard-panel:hover {
-    transform: translateY(-3px);
+    transform: translateY(-2px);
     border-color: var(--border-strong);
-    box-shadow: 0 16px 48px rgba(0, 0, 0, .16);
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.18);
   }
 }
 
 @keyframes dashboard-rise {
-  from { opacity: 0; transform: translateY(16px); }
+  from { opacity: 0; transform: translateY(14px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
@@ -147,21 +317,21 @@ h1 {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     scroll-behavior: auto !important;
-    animation-duration: .01ms !important;
+    animation-duration: .001ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: .01ms !important;
+    transition-duration: .001ms !important;
   }
 }
 
-/* Subtle topographic contour motif from Vagabond brand elements */
+/* Subtle topographic contour motif */
 .bg-topo-strip {
   background-image:
-    radial-gradient(ellipse at 20% 50%, rgba(200, 174, 109, 0.08) 0%, transparent 60%),
+    radial-gradient(ellipse at 20% 50%, rgba(199, 241, 99, 0.06) 0%, transparent 60%),
     repeating-radial-gradient(
       circle at 75% 40%,
       transparent 0,
       transparent 10px,
-      rgba(229, 220, 197, 0.05) 11px,
+      rgba(241, 239, 231, 0.035) 11px,
       transparent 12px
     );
 }
